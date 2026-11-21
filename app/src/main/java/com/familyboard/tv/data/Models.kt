@@ -143,6 +143,17 @@ fun CalendarEvent.occursOn(dateStr: String): Boolean {
         (monthDay == "02-29" && targetMonthDay == "02-28" && !isLeapYear(year))
 }
 
+fun getPgRating(title: String, tmdbId: Long? = null, isShow: Boolean = false): String {
+    val clean = title.lowercase()
+    return when {
+        clean.contains("león") || clean.contains("lion") || clean.contains("bluey") || clean.contains("pocoyo") || clean.contains("peppa") -> "G"
+        clean.contains("inside out") || clean.contains("revés") || clean.contains("moana") || clean.contains("vaiana") || clean.contains("percy") || clean.contains("spider") || clean.contains("shrek") || clean.contains("mario") -> "PG"
+        clean.contains("stranger") || clean.contains("dragon ball") || clean.contains("avengers") || clean.contains("batman") -> "PG-13"
+        clean.contains("animatrix") || clean.contains("matrix") || clean.contains("deadpool") || clean.contains("game of thrones") -> "R"
+        else -> if (isShow) "TV-PG" else "PG"
+    }
+}
+
 data class WatchItem(
     val id: String,
     val title: String,
@@ -154,7 +165,8 @@ data class WatchItem(
     val watched: Boolean,
     val watchedAt: Long? = null,
     val tmdbId: Long? = null,
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    val pg: String = getPgRating(title, tmdbId, false)
 )
 
 data class TmdbResult(

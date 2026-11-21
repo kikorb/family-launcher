@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
 import com.familyboard.tv.data.*
+import com.familyboard.tv.ui.DiceOverlayUi
 import com.familyboard.tv.ui.HomeScreen
 import com.familyboard.tv.ui.SearchUi
 import com.familyboard.tv.ui.WatchActions
@@ -60,6 +61,7 @@ class MainActivity : ComponentActivity() {
     private val listColumnState = mutableIntStateOf(0)
     private val taskIndexState = mutableIntStateOf(0)
     private val groceryIndexState = mutableIntStateOf(0)
+    private val listActionIndexState = mutableIntStateOf(0)
 
     private val isDarkModeState = mutableStateOf(true)
     private val wallpaperState = mutableStateOf(BUILT_IN_WALLPAPERS.first().assetPath)
@@ -89,16 +91,15 @@ class MainActivity : ComponentActivity() {
     private val voiceListeningState = mutableStateOf(false)
     private val entryFormState = mutableStateOf<EntryForm?>(null)
     private val optionsState = mutableStateOf(NotionOptions())
-    private val tasksEditModeState = mutableStateOf(false)
-    private val groceriesEditModeState = mutableStateOf(false)
-
     private val moviesListState = mutableStateListOf<WatchItem>()
     private val showsListState = mutableStateListOf<WatchItem>()
     private val watchColumnState = mutableIntStateOf(0)
     private val movieIndexState = mutableIntStateOf(0)
     private val showIndexState = mutableIntStateOf(0)
-    private val moviesEditModeState = mutableStateOf(false)
-    private val showsEditModeState = mutableStateOf(false)
+    private val watchActionIndexState = mutableIntStateOf(0)
+    private val diceOverlayState = mutableStateOf<DiceOverlayUi?>(null)
+    private val diceIndexState = mutableIntStateOf(0)
+    private var diceJob: kotlinx.coroutines.Job? = null
     private val searchUiState = mutableStateOf<SearchUi?>(null)
     private val searchIndexState = mutableIntStateOf(0)
     private var searchRequest: SearchRequest? = null
@@ -244,34 +245,40 @@ class MainActivity : ComponentActivity() {
                 },
                 onStartTextTask = { entryFormState.value = EntryForm(EntryKind.TASK) },
                 onStartTextGrocery = { entryFormState.value = EntryForm(EntryKind.GROCERY) },
-                tasksEditMode = tasksEditModeState.value,
-                groceriesEditMode = groceriesEditModeState.value,
-                onToggleTasksEdit = { tasksEditModeState.value = !tasksEditModeState.value },
-                onToggleGroceriesEdit = { groceriesEditModeState.value = !groceriesEditModeState.value },
-                onEditTask = { editTask(it) },
-                onEditGrocery = { editGrocery(it) },
+                listActionIndex = listActionIndexState.intValue,
+                onActionTask = { rowIndex, actionIndex -> executeTaskAction(rowIndex, actionIndex) },
+                onActionGrocery = { rowIndex, actionIndex -> executeGroceryAction(rowIndex, actionIndex) },
                 watch = WatchState(
                     movies = moviesListState,
                     shows = showsListState,
                     focusedColumn = watchColumnState.intValue,
                     movieIndex = movieIndexState.intValue,
                     showIndex = showIndexState.intValue,
-                    moviesEdit = moviesEditModeState.value,
-                    showsEdit = showsEditModeState.value,
+                    focusedActionIndex = watchActionIndexState.intValue,
                     whoOptions = optionsState.value.watchWho
                 ),
                 watchActions = WatchActions(
-                    onToggleMovie = { toggleWatched(false, it) },
-                    onToggleShow = { toggleWatched(true, it) },
-                    onEditMovie = { editWatch(false, it) },
-                    onEditShow = { editWatch(true, it) },
-                    onToggleMoviesEdit = { moviesEditModeState.value = !moviesEditModeState.value },
-                    onToggleShowsEdit = { showsEditModeState.value = !showsEditModeState.value },
+                    onActionMovie = { rowIndex, actionIndex -> executeWatchAction(false, rowIndex, actionIndex) },
+                    onActionShow = { rowIndex, actionIndex -> executeWatchAction(true, rowIndex, actionIndex) },
+                    onDiceMovie = { rollDice(false) },
+                    onDiceShow = { rollDice(true) },
                     onDictateMovie = { startVoice(VoiceInputMode.AddMovie) },
                     onDictateShow = { startVoice(VoiceInputMode.AddShow) },
                     onTypeMovie = { entryFormState.value = EntryForm(EntryKind.MOVIE) },
                     onTypeShow = { entryFormState.value = EntryForm(EntryKind.SHOW) }
                 ),
+                diceOverlay = diceOverlayState.value,
+                diceIndex = diceIndexState.intValue,
+                onDiceWatch = {
+                    val winner = diceOverlayState.value?.winner
+                    diceOverlayState.value = null
+                    if (winner != null) launchStreamingSearch(winner.title)
+                },
+                onDiceReroll = {
+                    val isShow = diceOverlayState.value?.isShow ?: false
+                    rollDice(isShow)
+                },
+                onDismissDice = { diceOverlayState.value = null },
                 search = searchUiState.value,
                 searchIndex = searchIndexState.intValue,
                 onSearchPick = { pickSearch(it) },
@@ -338,14 +345,11 @@ class MainActivity : ComponentActivity() {
     private fun resetToHome() {
         closeSearch()
         closeWallpaperSearch()
+        diceOverlayState.value = null
         wallpapersEditModeState.value = false
         calendarEditModeState.value = false
-        moviesEditModeState.value = false
-        showsEditModeState.value = false
         monthOffsetState.intValue = 0
         appsEditModeState.value = false
-        tasksEditModeState.value = false
-        groceriesEditModeState.value = false
         entryFormState.value = null
         calendarChoiceDateState.value = null
         voiceInputModeState.value = VoiceInputMode.None
@@ -754,12 +758,141 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openWatch() {
-        moviesEditModeState.value = false
-        showsEditModeState.value = false
         watchColumnState.intValue = 0
         movieIndexState.intValue = if (moviesListState.visibleWatch().isEmpty()) -1 else 0
         showIndexState.intValue = if (showsListState.visibleWatch().isEmpty()) -1 else 0
+        watchActionIndexState.intValue = 0
         activeSectionState.value = ActiveSection.WATCH
+    }
+
+    private fun executeWatchAction(isShow: Boolean, rowIndex: Int, actionIndex: Int) {
+        when (actionIndex) {
+            0 -> playWatch(isShow, rowIndex)
+            1 -> toggleWatched(isShow, rowIndex)
+            2 -> editWatch(isShow, rowIndex)
+            3 -> deleteWatch(isShow, rowIndex)
+        }
+    }
+
+    private fun executeTaskAction(rowIndex: Int, actionIndex: Int) {
+        when (actionIndex) {
+            0 -> toggleTask(rowIndex)
+            1 -> editTask(rowIndex)
+            2 -> deleteTask(rowIndex)
+        }
+    }
+
+    private fun executeGroceryAction(rowIndex: Int, actionIndex: Int) {
+        when (actionIndex) {
+            0 -> toggleGrocery(rowIndex)
+            1 -> editGrocery(rowIndex)
+            2 -> deleteGrocery(rowIndex)
+        }
+    }
+
+    private fun playWatch(isShow: Boolean, visibleIndex: Int) {
+        val list = if (isShow) showsListState else moviesListState
+        val item = list.visibleWatch().getOrNull(visibleIndex) ?: return
+        launchStreamingSearch(item.title)
+    }
+
+    private fun launchStreamingSearch(title: String) {
+        try {
+            val intent = Intent(Intent.ACTION_SEARCH).apply {
+                setPackage("com.google.android.katniss")
+                putExtra(android.app.SearchManager.QUERY, title)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            try {
+                val genericIntent = Intent(Intent.ACTION_SEARCH).apply {
+                    putExtra(android.app.SearchManager.QUERY, title)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(genericIntent)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun deleteWatch(isShow: Boolean, visibleIndex: Int) {
+        val list = if (isShow) showsListState else moviesListState
+        val item = list.visibleWatch().getOrNull(visibleIndex) ?: return
+        list.removeAll { it.id == item.id }
+        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
+            lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
+        }
+    }
+
+    private fun deleteTask(visibleIndex: Int) {
+        val item = todosListState.visibleTasks().getOrNull(visibleIndex) ?: return
+        todosListState.removeAll { it.id == item.id }
+        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
+            lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
+        }
+    }
+
+    private fun deleteGrocery(visibleIndex: Int) {
+        val item = groceriesListState.visibleGroceries().getOrNull(visibleIndex) ?: return
+        groceriesListState.removeAll { it.id == item.id }
+        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
+            lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
+        }
+    }
+
+    private fun rollDice(isShow: Boolean) {
+        val list = if (isShow) showsListState else moviesListState
+        val visible = list.visibleWatch()
+        val unwatched = visible.filter { !it.watched }
+        val candidates = if (unwatched.isNotEmpty()) unwatched else visible
+        if (candidates.isEmpty()) return
+
+        diceIndexState.intValue = 0
+        diceJob?.cancel()
+        diceJob = lifecycleScope.launch {
+            diceOverlayState.value = DiceOverlayUi(
+                winner = candidates.first(),
+                isShow = isShow,
+                isRolling = true,
+                candidateTitle = candidates.first().title
+            )
+            for (i in 0 until 14) {
+                val pick = candidates.random()
+                diceOverlayState.value = diceOverlayState.value?.copy(candidateTitle = pick.title)
+                delay(90L)
+            }
+            val winner = candidates.random()
+            diceOverlayState.value = DiceOverlayUi(
+                winner = winner,
+                isShow = isShow,
+                isRolling = false,
+                candidateTitle = winner.title
+            )
+        }
+    }
+
+    private fun handleDiceKey(keyCode: Int): Boolean {
+        val ui = diceOverlayState.value ?: return false
+        if (ui.isRolling) return true
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> diceIndexState.intValue = 0
+            KeyEvent.KEYCODE_DPAD_RIGHT -> diceIndexState.intValue = 1
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (diceIndexState.intValue == 0) {
+                    diceOverlayState.value = null
+                    launchStreamingSearch(ui.winner.title)
+                } else {
+                    rollDice(ui.isShow)
+                }
+            }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                diceOverlayState.value = null
+            }
+        }
+        return true
     }
 
     private fun persistCreate(token: String, localId: String, create: suspend () -> String?, onCreated: (String) -> Unit) {
@@ -822,6 +955,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleBack() {
         when {
+            diceOverlayState.value != null -> diceOverlayState.value = null
             wallpaperSearchState.value != null -> closeWallpaperSearch()
             searchUiState.value != null -> closeSearch()
             entryFormState.value != null -> entryFormState.value = null
@@ -837,14 +971,6 @@ class MainActivity : ComponentActivity() {
                 activeSectionState.value = ActiveSection.APPS
                 appsGridIndexState.intValue = -2
             }
-            activeSectionState.value == ActiveSection.WATCH && (moviesEditModeState.value || showsEditModeState.value) -> {
-                moviesEditModeState.value = false
-                showsEditModeState.value = false
-            }
-            activeSectionState.value == ActiveSection.LISTS && (tasksEditModeState.value || groceriesEditModeState.value) -> {
-                tasksEditModeState.value = false
-                groceriesEditModeState.value = false
-            }
             activeSectionState.value != ActiveSection.CENTER -> {
                 activeSectionState.value = ActiveSection.CENTER
                 centerFocusState.value = CenterFocusArea.DOCK
@@ -858,6 +984,11 @@ class MainActivity : ComponentActivity() {
             return true
         }
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+
+        if (diceOverlayState.value != null) {
+            handleDiceKey(event.keyCode)
+            return true
+        }
 
         if (wallpaperSearchState.value != null) {
             handleWallpaperKey(event.keyCode)
@@ -964,12 +1095,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLists() {
-        tasksEditModeState.value = false
-        groceriesEditModeState.value = false
         activeSectionState.value = ActiveSection.LISTS
         listColumnState.intValue = 0
         taskIndexState.intValue = if (todosListState.visibleTasks().isEmpty()) -1 else 0
         groceryIndexState.intValue = if (groceriesListState.visibleGroceries().isEmpty()) -1 else 0
+        listActionIndexState.intValue = 0
     }
 
     private fun handleSettingsKey(keyCode: Int): Boolean {
@@ -1099,70 +1229,130 @@ class MainActivity : ComponentActivity() {
         keyCode = keyCode,
         columnState = listColumnState,
         indexStates = listOf(taskIndexState, groceryIndexState),
+        actionIndexState = listActionIndexState,
+        numActions = 3,
+        hasDice = false,
         sizes = intArrayOf(todosListState.visibleTasks().size, groceriesListState.visibleGroceries().size),
-        editStates = listOf(tasksEditModeState, groceriesEditModeState),
-        onType = { col -> entryFormState.value = EntryForm(if (col == 0) EntryKind.TASK else EntryKind.GROCERY) },
-        onDictate = { col -> startVoice(if (col == 0) VoiceInputMode.AddTask else VoiceInputMode.AddGrocery) },
-        onEdit = { col, idx -> if (col == 0) editTask(idx) else editGrocery(idx) },
-        onToggle = { col, idx -> if (col == 0) toggleTask(idx) else toggleGrocery(idx) }
+        onHeaderAction = { col, actionCode ->
+            when (actionCode) {
+                -2 -> entryFormState.value = EntryForm(if (col == 0) EntryKind.TASK else EntryKind.GROCERY)
+                -1 -> startVoice(if (col == 0) VoiceInputMode.AddTask else VoiceInputMode.AddGrocery)
+            }
+        },
+        onRowAction = { col, rowIndex, actionIndex ->
+            if (col == 0) executeTaskAction(rowIndex, actionIndex)
+            else executeGroceryAction(rowIndex, actionIndex)
+        }
     )
 
     private fun handleWatchKey(keyCode: Int): Boolean = handleColumnsKey(
         keyCode = keyCode,
         columnState = watchColumnState,
         indexStates = listOf(movieIndexState, showIndexState),
+        actionIndexState = watchActionIndexState,
+        numActions = 4,
+        hasDice = true,
         sizes = intArrayOf(moviesListState.visibleWatch().size, showsListState.visibleWatch().size),
-        editStates = listOf(moviesEditModeState, showsEditModeState),
-        onType = { col -> entryFormState.value = EntryForm(if (col == 0) EntryKind.MOVIE else EntryKind.SHOW) },
-        onDictate = { col -> startVoice(if (col == 0) VoiceInputMode.AddMovie else VoiceInputMode.AddShow) },
-        onEdit = { col, idx -> editWatch(col == 1, idx) },
-        onToggle = { col, idx -> toggleWatched(col == 1, idx) }
+        onHeaderAction = { col, actionCode ->
+            when (actionCode) {
+                -3 -> rollDice(col == 1)
+                -2 -> entryFormState.value = EntryForm(if (col == 0) EntryKind.MOVIE else EntryKind.SHOW)
+                -1 -> startVoice(if (col == 0) VoiceInputMode.AddMovie else VoiceInputMode.AddShow)
+            }
+        },
+        onRowAction = { col, rowIndex, actionIndex ->
+            executeWatchAction(col == 1, rowIndex, actionIndex)
+        }
     )
 
     private fun handleColumnsKey(
         keyCode: Int,
         columnState: MutableIntState,
         indexStates: List<MutableIntState>,
+        actionIndexState: MutableIntState,
+        numActions: Int,
+        hasDice: Boolean,
         sizes: IntArray,
-        editStates: List<MutableState<Boolean>>,
-        onType: (Int) -> Unit,
-        onDictate: (Int) -> Unit,
-        onEdit: (Int, Int) -> Unit,
-        onToggle: (Int, Int) -> Unit
+        onHeaderAction: (col: Int, actionCode: Int) -> Unit,
+        onRowAction: (col: Int, rowIndex: Int, actionIndex: Int) -> Unit
     ): Boolean {
         val col = columnState.intValue
         val indexState = indexStates[col]
         val idx = indexState.intValue
-        val editMode = editStates[col]
-
-        fun landingIndex(targetCol: Int, from: Int): Int {
-            val size = sizes[targetCol]
-            return if (size == 0) -1 else from.coerceIn(0, size - 1)
-        }
+        val minHeader = if (hasDice) -3 else -2
 
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> when {
-                idx in -2..-1 -> indexState.intValue = idx - 1
-                idx == -3 && col == 1 -> { columnState.intValue = 0; indexStates[0].intValue = -1 }
-                idx >= 0 && col == 1 -> { columnState.intValue = 0; indexStates[0].intValue = landingIndex(0, idx) }
+                idx < 0 -> {
+                    if (idx > minHeader) indexState.intValue--
+                    else if (col == 1) {
+                        columnState.intValue = 0
+                        indexStates[0].intValue = -1
+                    }
+                }
+                actionIndexState.intValue > 0 -> {
+                    actionIndexState.intValue--
+                }
+                col == 1 -> {
+                    columnState.intValue = 0
+                    val targetSize = sizes[0]
+                    if (targetSize > 0) {
+                        indexStates[0].intValue = idx.coerceIn(0, targetSize - 1)
+                        actionIndexState.intValue = numActions - 1
+                    } else {
+                        indexStates[0].intValue = -1
+                    }
+                }
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> when {
-                idx in -3..-2 -> indexState.intValue = idx + 1
-                idx == -1 && col == 0 -> { columnState.intValue = 1; indexStates[1].intValue = -3 }
-                idx >= 0 && col == 0 -> { columnState.intValue = 1; indexStates[1].intValue = landingIndex(1, idx) }
+                idx < 0 -> {
+                    if (idx < -1) indexState.intValue++
+                    else if (col == 0) {
+                        columnState.intValue = 1
+                        indexStates[1].intValue = if (hasDice) -3 else -2
+                    }
+                }
+                actionIndexState.intValue < numActions - 1 -> {
+                    actionIndexState.intValue++
+                }
+                col == 0 -> {
+                    columnState.intValue = 1
+                    val targetSize = sizes[1]
+                    if (targetSize > 0) {
+                        indexStates[1].intValue = idx.coerceIn(0, targetSize - 1)
+                        actionIndexState.intValue = 0
+                    } else {
+                        indexStates[1].intValue = if (hasDice) -3 else -2
+                    }
+                }
             }
-            KeyEvent.KEYCODE_DPAD_UP -> if (idx >= 0) indexState.intValue = idx - 1
+            KeyEvent.KEYCODE_DPAD_UP -> when {
+                idx > 0 -> {
+                    indexState.intValue--
+                    actionIndexState.intValue = 0
+                }
+                idx == 0 -> {
+                    indexState.intValue = -1
+                }
+            }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val size = sizes[col]
-                if (idx < 0) { if (size > 0) indexState.intValue = 0 }
-                else if (idx < size - 1) indexState.intValue = idx + 1
+                if (idx < 0) {
+                    if (size > 0) {
+                        indexState.intValue = 0
+                        actionIndexState.intValue = 0
+                    }
+                } else if (idx < size - 1) {
+                    indexState.intValue++
+                    actionIndexState.intValue = 0
+                }
             }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> when {
-                idx == -3 -> editMode.value = !editMode.value
-                idx == -2 -> onType(col)
-                idx == -1 -> onDictate(col)
-                editMode.value -> onEdit(col, idx)
-                else -> onToggle(col, idx)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (idx < 0) {
+                    onHeaderAction(col, idx)
+                } else {
+                    onRowAction(col, idx, actionIndexState.intValue)
+                }
             }
             else -> return false
         }

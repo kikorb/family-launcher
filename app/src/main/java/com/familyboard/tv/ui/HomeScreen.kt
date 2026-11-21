@@ -58,22 +58,26 @@ data class WatchState(
     val focusedColumn: Int = 0,
     val movieIndex: Int = 0,
     val showIndex: Int = 0,
-    val moviesEdit: Boolean = false,
-    val showsEdit: Boolean = false,
+    val focusedActionIndex: Int = 0,
     val whoOptions: List<String> = emptyList()
 )
 
 data class WatchActions(
-    val onToggleMovie: (Int) -> Unit = {},
-    val onToggleShow: (Int) -> Unit = {},
-    val onEditMovie: (Int) -> Unit = {},
-    val onEditShow: (Int) -> Unit = {},
-    val onToggleMoviesEdit: () -> Unit = {},
-    val onToggleShowsEdit: () -> Unit = {},
+    val onActionMovie: (Int, Int) -> Unit = { _, _ -> },
+    val onActionShow: (Int, Int) -> Unit = { _, _ -> },
+    val onDiceMovie: () -> Unit = {},
+    val onDiceShow: () -> Unit = {},
     val onDictateMovie: () -> Unit = {},
     val onDictateShow: () -> Unit = {},
     val onTypeMovie: () -> Unit = {},
     val onTypeShow: () -> Unit = {}
+)
+
+data class DiceOverlayUi(
+    val winner: WatchItem,
+    val isShow: Boolean,
+    val isRolling: Boolean = false,
+    val candidateTitle: String = ""
 )
 
 data class SearchUi(
@@ -141,8 +145,16 @@ fun HomeScreen(
     onToggleGroceriesEdit: () -> Unit = {},
     onEditTask: (Int) -> Unit = {},
     onEditGrocery: (Int) -> Unit = {},
+    listActionIndex: Int = 0,
+    onActionTask: (Int, Int) -> Unit = { _, _ -> },
+    onActionGrocery: (Int, Int) -> Unit = { _, _ -> },
     watch: WatchState = WatchState(),
     watchActions: WatchActions = WatchActions(),
+    diceOverlay: DiceOverlayUi? = null,
+    diceIndex: Int = 0,
+    onDiceWatch: () -> Unit = {},
+    onDiceReroll: () -> Unit = {},
+    onDismissDice: () -> Unit = {},
     search: SearchUi? = null,
     searchIndex: Int = 0,
     onSearchPick: (Int) -> Unit = {},
@@ -314,18 +326,13 @@ fun HomeScreen(
                 focusedColumn = listFocusedColumn,
                 focusedTaskIndex = taskFocusedIndex,
                 focusedGroceryIndex = groceryFocusedIndex,
-                onToggleTask = onToggleTask,
-                onToggleGrocery = onToggleGrocery,
+                focusedActionIndex = listActionIndex,
+                onActionTask = onActionTask,
+                onActionGrocery = onActionGrocery,
                 onStartVoiceTask = onStartVoiceTask,
                 onStartVoiceGrocery = onStartVoiceGrocery,
                 onStartTextTask = onStartTextTask,
-                onStartTextGrocery = onStartTextGrocery,
-                tasksEditMode = tasksEditMode,
-                groceriesEditMode = groceriesEditMode,
-                onToggleTasksEdit = onToggleTasksEdit,
-                onToggleGroceriesEdit = onToggleGroceriesEdit,
-                onEditTask = onEditTask,
-                onEditGrocery = onEditGrocery
+                onStartTextGrocery = onStartTextGrocery
             )
         }
 
@@ -434,6 +441,17 @@ fun HomeScreen(
                 isDarkMode = isDarkMode,
                 onPick = onSearchPick,
                 onDismiss = onSearchDismiss
+            )
+        }
+
+        if (diceOverlay != null) {
+            DiceOverlay(
+                ui = diceOverlay,
+                focusedIndex = diceIndex,
+                isDarkMode = isDarkMode,
+                onWatch = onDiceWatch,
+                onReroll = onDiceReroll,
+                onDismiss = onDismissDice
             )
         }
     }
@@ -1633,13 +1651,113 @@ fun MonthCalendarScreen(
 // DRAWER 3 (RIGHT ▶): FAMILY TO-DO & GROCERY LISTS (7-DAY FILTER)
 // -----------------------------------------------------------------------------
 
+@Composable
+fun PgBadge(pg: String, modifier: Modifier = Modifier) {
+    val clean = pg.lowercase().filter { it.isLetterOrDigit() }
+    val (bgColor, textColor, borderColor) = when {
+        clean in setOf("g", "tp", "a", "tvy", "tvg") -> Triple(Color(0x3310B981), Color(0xFF34D399), Color(0xFF10B981))
+        clean in setOf("pg", "7", "plus7", "tvpg") -> Triple(Color(0x333B82F6), Color(0xFF60A5FA), Color(0xFF3B82F6))
+        clean in setOf("pg13", "12", "plus12", "13") -> Triple(Color(0x33F59E0B), Color(0xFFFBBF24), Color(0xFFF59E0B))
+        clean in setOf("tv14", "14", "16", "plus16") -> Triple(Color(0x33F97316), Color(0xFFFB923C), Color(0xFFF97316))
+        clean in setOf("r", "18", "plus18", "tvma", "nc17") -> Triple(Color(0x33EF4444), Color(0xFFF87171), Color(0xFFEF4444))
+        else -> Triple(Color(0x333B82F6), Color(0xFF60A5FA), Color(0xFF3B82F6))
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(bgColor)
+            .border(1.dp, borderColor.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = pg.ifBlank { "PG" },
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = textColor
+        )
+    }
+}
+
+@Composable
+private fun ActionIconButton(
+    icon: String,
+    focused: Boolean,
+    isDarkMode: Boolean,
+    accentColor: Color = FocusCyan,
+    activeColor: Color? = null,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .scale(if (focused) 1.15f else 1f)
+            .clip(CircleShape)
+            .background(
+                if (focused) accentColor
+                else activeColor?.copy(alpha = 0.25f) ?: if (isDarkMode) Color(0x33FFFFFF) else Color(0x18000000)
+            )
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) accentColor else activeColor ?: if (isDarkMode) Color(0x44FFFFFF) else Color(0x22000000),
+                shape = CircleShape
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = icon,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (focused) Color.Black else activeColor ?: if (isDarkMode) Color.White else Color(0xFF0F172A)
+        )
+    }
+}
+
+@Composable
+private fun HeaderActionBtn(
+    icon: String,
+    text: String,
+    focused: Boolean,
+    isDarkMode: Boolean,
+    titleColor: Color,
+    cardBorder: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .scale(if (focused) 1.06f else 1f)
+            .clip(RoundedCornerShape(50.dp))
+            .background(if (focused) FocusCyan else if (isDarkMode) Color(0x33FFFFFF) else Color(0x18000000))
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) FocusCyan else cardBorder,
+                shape = RoundedCornerShape(50.dp)
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(text = icon, fontSize = 13.sp)
+        Text(
+            text = text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (focused) Color.Black else titleColor
+        )
+    }
+}
+
 private data class ListRowData(
+    val id: String,
     val text: String,
     val completed: Boolean,
     val trailing: String,
     val trailingColor: Color,
     val posterUrl: String? = null,
-    val detail: String = ""
+    val detail: String = "",
+    val pg: String? = null
 )
 
 @Composable
@@ -1688,23 +1806,22 @@ private fun ListCard(
     rows: List<ListRowData>,
     columnFocused: Boolean,
     focusedIndex: Int,
-    editMode: Boolean,
+    focusedActionIndex: Int,
+    hasDice: Boolean = false,
     isDarkMode: Boolean,
-    onToggle: (Int) -> Unit,
-    onEdit: (Int) -> Unit,
-    onToggleEditMode: () -> Unit,
+    onDice: () -> Unit = {},
+    onType: () -> Unit,
     onDictate: () -> Unit,
-    onType: () -> Unit
+    onRowAction: (Int, Int) -> Unit
 ) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     val cardBg = if (isDarkMode) Color(0x14FFFFFF) else Color(0xD9FFFFFF)
     val cardBorder = if (isDarkMode) Color(0x22FFFFFF) else Color(0x18000000)
-    val amber = Color(0xFFFBBF24)
     val listState = rememberLazyListState()
 
     LaunchedEffect(focusedIndex, columnFocused, rows.size) {
-        if (columnFocused) listState.ensureVisible(focusedIndex)
+        if (columnFocused && focusedIndex >= 0) listState.ensureVisible(focusedIndex)
     }
 
     Column(
@@ -1718,27 +1835,50 @@ private fun ListCard(
             )
             .padding(18.dp)
     ) {
-        Text(text = title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
-        Text(
-            text = if (editMode) "Pulsa OK sobre un elemento para editarlo" else subtitle,
-            fontSize = 12.sp,
-            color = if (editMode) amber else subtextColor
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            HeaderChip(
-                label = if (editMode) "✓ Listo" else "✎ Editar",
-                focused = columnFocused && focusedIndex == -3,
-                isDarkMode = isDarkMode,
-                titleColor = titleColor,
-                cardBorder = cardBorder,
-                active = editMode,
-                onClick = onToggleEditMode
-            )
-            HeaderChip("⌨ Añadir", columnFocused && focusedIndex == -2, isDarkMode, titleColor, cardBorder, onClick = onType)
-            HeaderChip("🎤 Dictar", columnFocused && focusedIndex == -1, isDarkMode, titleColor, cardBorder, onClick = onDictate)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(text = title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
+                Text(text = subtitle, fontSize = 12.sp, color = subtextColor)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (hasDice) {
+                    HeaderActionBtn(
+                        icon = "🎲",
+                        text = "Elegir",
+                        focused = columnFocused && focusedIndex == -3,
+                        isDarkMode = isDarkMode,
+                        titleColor = titleColor,
+                        cardBorder = cardBorder,
+                        onClick = onDice
+                    )
+                }
+                HeaderActionBtn(
+                    icon = "+",
+                    text = "Añadir",
+                    focused = columnFocused && focusedIndex == -2,
+                    isDarkMode = isDarkMode,
+                    titleColor = titleColor,
+                    cardBorder = cardBorder,
+                    onClick = onType
+                )
+                HeaderActionBtn(
+                    icon = "🎤",
+                    text = "Dictar",
+                    focused = columnFocused && focusedIndex == -1,
+                    isDarkMode = isDarkMode,
+                    titleColor = titleColor,
+                    cardBorder = cardBorder,
+                    onClick = onDictate
+                )
+            }
         }
+
         Spacer(modifier = Modifier.height(12.dp))
+
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f),
@@ -1751,15 +1891,14 @@ private fun ListCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .scale(if (isItemFocused) 1.02f else 1f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(if (isItemFocused) Color(0x3338BDF8) else if (isDarkMode) Color(0x18FFFFFF) else Color(0xE8FFFFFF))
                         .border(
-                            width = if (isItemFocused) 2.dp else if (editMode) 1.5.dp else 1.dp,
-                            color = if (isItemFocused) FocusCyan else if (editMode) amber else cardBorder,
-                            shape = RoundedCornerShape(10.dp)
+                            width = if (isItemFocused) 2.dp else 1.dp,
+                            color = if (isItemFocused) FocusCyan else cardBorder,
+                            shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable { if (editMode) onEdit(index) else onToggle(index) }
-                        .padding(if (row.posterUrl != null) 8.dp else 12.dp),
+                        .padding(if (row.posterUrl != null) 8.dp else 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -1783,27 +1922,101 @@ private fun ListCard(
                             }
                         }
                     }
+
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${if (row.completed) "☑" else "○"} ${row.text}",
-                            fontSize = 15.sp,
-                            color = if (row.completed) subtextColor else titleColor,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (row.posterUrl == null) {
+                                Text(
+                                    text = if (row.completed) "☑" else "○",
+                                    fontSize = 16.sp,
+                                    color = if (row.completed) subtextColor else FocusCyan
+                                )
+                            }
+                            Text(
+                                text = row.text,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (row.completed) subtextColor else titleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (row.pg != null) {
+                                PgBadge(pg = row.pg)
+                            }
+                        }
                         if (row.detail.isNotEmpty()) {
                             Text(text = row.detail, fontSize = 12.sp, color = subtextColor, maxLines = 1)
                         }
                     }
-                    if (editMode) {
-                        Text(text = "✎", fontSize = 16.sp, color = amber)
-                    } else if (row.trailing.isNotBlank()) {
-                        Text(
-                            text = row.trailing,
-                            fontSize = 12.sp,
-                            color = row.trailingColor,
-                            fontWeight = FontWeight.Medium
-                        )
+
+                    if (isItemFocused) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (row.posterUrl != null) {
+                                ActionIconButton(
+                                    icon = "▶",
+                                    focused = focusedActionIndex == 0,
+                                    isDarkMode = isDarkMode,
+                                    onClick = { onRowAction(index, 0) }
+                                )
+                                ActionIconButton(
+                                    icon = if (row.completed) "✓" else "👁",
+                                    focused = focusedActionIndex == 1,
+                                    isDarkMode = isDarkMode,
+                                    activeColor = if (row.completed) Color(0xFF10B981) else null,
+                                    onClick = { onRowAction(index, 1) }
+                                )
+                                ActionIconButton(
+                                    icon = "✎",
+                                    focused = focusedActionIndex == 2,
+                                    isDarkMode = isDarkMode,
+                                    onClick = { onRowAction(index, 2) }
+                                )
+                                ActionIconButton(
+                                    icon = "✕",
+                                    focused = focusedActionIndex == 3,
+                                    isDarkMode = isDarkMode,
+                                    accentColor = Color(0xFFEF4444),
+                                    onClick = { onRowAction(index, 3) }
+                                )
+                            } else {
+                                ActionIconButton(
+                                    icon = if (row.completed) "✓" else "○",
+                                    focused = focusedActionIndex == 0,
+                                    isDarkMode = isDarkMode,
+                                    activeColor = if (row.completed) Color(0xFF10B981) else null,
+                                    onClick = { onRowAction(index, 0) }
+                                )
+                                ActionIconButton(
+                                    icon = "✎",
+                                    focused = focusedActionIndex == 1,
+                                    isDarkMode = isDarkMode,
+                                    onClick = { onRowAction(index, 1) }
+                                )
+                                ActionIconButton(
+                                    icon = "✕",
+                                    focused = focusedActionIndex == 2,
+                                    isDarkMode = isDarkMode,
+                                    accentColor = Color(0xFFEF4444),
+                                    onClick = { onRowAction(index, 2) }
+                                )
+                            }
+                        }
+                    } else {
+                        if (row.trailing.isNotBlank()) {
+                            Text(
+                                text = row.trailing,
+                                fontSize = 12.sp,
+                                color = row.trailingColor,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
             }
@@ -1819,18 +2032,13 @@ fun FamilyListsScreen(
     focusedColumn: Int,
     focusedTaskIndex: Int,
     focusedGroceryIndex: Int,
-    onToggleTask: (Int) -> Unit,
-    onToggleGrocery: (Int) -> Unit,
+    focusedActionIndex: Int = 0,
+    onActionTask: (Int, Int) -> Unit = { _, _ -> },
+    onActionGrocery: (Int, Int) -> Unit = { _, _ -> },
     onStartVoiceTask: () -> Unit = {},
     onStartVoiceGrocery: () -> Unit = {},
     onStartTextTask: () -> Unit = {},
-    onStartTextGrocery: () -> Unit = {},
-    tasksEditMode: Boolean = false,
-    groceriesEditMode: Boolean = false,
-    onToggleTasksEdit: () -> Unit = {},
-    onToggleGroceriesEdit: () -> Unit = {},
-    onEditTask: (Int) -> Unit = {},
-    onEditGrocery: (Int) -> Unit = {}
+    onStartTextGrocery: () -> Unit = {}
 ) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
@@ -1859,35 +2067,33 @@ fun FamilyListsScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                title = "Tareas Familiares",
+                title = "📋 Tareas Familiares",
                 subtitle = "${visibleTodos.count { !it.completed }} pendientes",
-                rows = visibleTodos.map { ListRowData(it.text, it.completed, it.assignee, subtextColor) },
+                rows = visibleTodos.map { ListRowData(it.id, it.text, it.completed, it.assignee, subtextColor) },
                 columnFocused = focusedColumn == 0,
                 focusedIndex = focusedTaskIndex,
-                editMode = tasksEditMode,
+                focusedActionIndex = focusedActionIndex,
+                hasDice = false,
                 isDarkMode = isDarkMode,
-                onToggle = onToggleTask,
-                onEdit = onEditTask,
-                onToggleEditMode = onToggleTasksEdit,
+                onType = onStartTextTask,
                 onDictate = onStartVoiceTask,
-                onType = onStartTextTask
+                onRowAction = onActionTask
             )
             ListCard(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                title = "Lista de la Compra",
+                title = "🛒 Lista de la Compra",
                 subtitle = "${visibleGroceries.count { !it.completed }} artículos",
-                rows = visibleGroceries.map { ListRowData(it.text, it.completed, it.category, groceryColor) },
+                rows = visibleGroceries.map { ListRowData(it.id, it.text, it.completed, it.category, groceryColor) },
                 columnFocused = focusedColumn == 1,
                 focusedIndex = focusedGroceryIndex,
-                editMode = groceriesEditMode,
+                focusedActionIndex = focusedActionIndex,
+                hasDice = false,
                 isDarkMode = isDarkMode,
-                onToggle = onToggleGrocery,
-                onEdit = onEditGrocery,
-                onToggleEditMode = onToggleGroceriesEdit,
+                onType = onStartTextGrocery,
                 onDictate = onStartVoiceGrocery,
-                onType = onStartTextGrocery
+                onRowAction = onActionGrocery
             )
         }
     }
@@ -2040,7 +2246,16 @@ fun WatchScreen(watch: WatchState, actions: WatchActions, isDarkMode: Boolean) {
             item.year?.toString(),
             item.rating?.let { "★ %.1f".format(Locale.US, it) }
         ).joinToString("  ·  ")
-        ListRowData(item.title, item.watched, item.who, whoColor, item.posterUrl, detail)
+        ListRowData(
+            id = item.id,
+            text = item.title,
+            completed = item.watched,
+            trailing = item.who,
+            trailingColor = whoColor,
+            posterUrl = item.posterUrl,
+            detail = detail,
+            pg = item.pg
+        )
     }
 
     val movies = watch.movies.visibleWatch()
@@ -2069,13 +2284,13 @@ fun WatchScreen(watch: WatchState, actions: WatchActions, isDarkMode: Boolean) {
                 rows = rows(watch.movies),
                 columnFocused = watch.focusedColumn == 0,
                 focusedIndex = watch.movieIndex,
-                editMode = watch.moviesEdit,
+                focusedActionIndex = watch.focusedActionIndex,
+                hasDice = true,
                 isDarkMode = isDarkMode,
-                onToggle = actions.onToggleMovie,
-                onEdit = actions.onEditMovie,
-                onToggleEditMode = actions.onToggleMoviesEdit,
+                onDice = actions.onDiceMovie,
+                onType = actions.onTypeMovie,
                 onDictate = actions.onDictateMovie,
-                onType = actions.onTypeMovie
+                onRowAction = actions.onActionMovie
             )
             ListCard(
                 modifier = Modifier
@@ -2086,14 +2301,178 @@ fun WatchScreen(watch: WatchState, actions: WatchActions, isDarkMode: Boolean) {
                 rows = rows(watch.shows),
                 columnFocused = watch.focusedColumn == 1,
                 focusedIndex = watch.showIndex,
-                editMode = watch.showsEdit,
+                focusedActionIndex = watch.focusedActionIndex,
+                hasDice = true,
                 isDarkMode = isDarkMode,
-                onToggle = actions.onToggleShow,
-                onEdit = actions.onEditShow,
-                onToggleEditMode = actions.onToggleShowsEdit,
+                onDice = actions.onDiceShow,
+                onType = actions.onTypeShow,
                 onDictate = actions.onDictateShow,
-                onType = actions.onTypeShow
+                onRowAction = actions.onActionShow
             )
+        }
+    }
+}
+
+@Composable
+fun DiceOverlay(
+    ui: DiceOverlayUi,
+    focusedIndex: Int,
+    isDarkMode: Boolean,
+    onWatch: () -> Unit,
+    onReroll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xCC000000))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        if (ui.isRolling) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
+                    .border(2.dp, FocusCyan, RoundedCornerShape(24.dp))
+                    .padding(horizontal = 48.dp, vertical = 36.dp)
+            ) {
+                Text(text = "🎲", fontSize = 48.sp)
+                Text(
+                    text = "Sorteando sin discusiones familiares…",
+                    fontSize = 18.sp,
+                    color = subtextColor
+                )
+                Text(
+                    text = ui.candidateTitle,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = FocusCyan,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth(0.65f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
+                    .border(2.dp, FocusCyan, RoundedCornerShape(24.dp))
+                    .padding(28.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "🎲 La suerte ha decidido:",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFFBBF24)
+                    )
+                    PgBadge(pg = ui.winner.pg)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 110.dp, height = 160.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isDarkMode) Color(0x33FFFFFF) else Color(0x14000000)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (ui.winner.posterUrl.isNotEmpty()) {
+                            AsyncImage(
+                                model = ui.winner.posterUrl,
+                                contentDescription = ui.winner.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(text = if (ui.isShow) "📺" else "🎬", fontSize = 36.sp)
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = ui.winner.title,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = titleColor
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (ui.winner.year != null) {
+                                Text(text = ui.winner.year.toString(), fontSize = 14.sp, color = subtextColor)
+                            }
+                            if (ui.winner.rating != null) {
+                                Text(
+                                    text = "★ %.1f".format(Locale.US, ui.winner.rating),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFFBBF24)
+                                )
+                            }
+                            Text(
+                                text = "Propuesta por ${ui.winner.who.ifBlank { "Familia" }}",
+                                fontSize = 13.sp,
+                                color = subtextColor
+                            )
+                        }
+                        if (ui.winner.overview.isNotBlank()) {
+                            Text(
+                                text = ui.winner.overview,
+                                fontSize = 13.sp,
+                                color = subtextColor,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = 18.sp
+                            )
+                        } else {
+                            Text(
+                                text = "Una excelente opción familiar para ver hoy, seleccionada al azar con igualdad de posibilidades para todos.",
+                                fontSize = 13.sp,
+                                color = subtextColor,
+                                maxLines = 3,
+                                lineHeight = 18.sp
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)
+                ) {
+                    OverlayButton(
+                        label = "▶ Ver ahora",
+                        focused = focusedIndex == 0,
+                        isDarkMode = isDarkMode,
+                        onClick = onWatch
+                    )
+                    OverlayButton(
+                        label = "🎲 Repetir sorteo",
+                        focused = focusedIndex == 1,
+                        isDarkMode = isDarkMode,
+                        onClick = onReroll
+                    )
+                }
+            }
         }
     }
 }
