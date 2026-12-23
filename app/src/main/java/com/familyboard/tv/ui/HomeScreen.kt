@@ -100,6 +100,7 @@ fun HomeScreen(
     todos: List<FamilyTask>,
     groceries: List<GroceryItem>,
     weather: WeatherInfo,
+    staleData: Boolean = false,
     activeSection: ActiveSection,
     onActiveSectionChange: (ActiveSection) -> Unit,
     centerFocus: CenterFocusArea,
@@ -216,7 +217,10 @@ fun HomeScreen(
                     WeekStrip(weather = weather, events = events, isDarkMode = isDarkMode)
                 }
 
-                AmbientClockHero(textColor = primaryTextColor)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    AmbientClockHero(textColor = primaryTextColor)
+                    if (staleData) StaleDataBadge(isDarkMode = isDarkMode)
+                }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     RefinedFavoritesDock(
@@ -1085,6 +1089,23 @@ fun AmbientClockHero(textColor: Color) {
             style = androidx.compose.ui.text.TextStyle(shadow = clockShadow)
         )
     }
+}
+
+@Composable
+private fun StaleDataBadge(isDarkMode: Boolean) {
+    val textColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    Text(
+        text = "sin conexión",
+        color = textColor,
+        fontSize = 12.sp,
+        modifier = Modifier
+            .padding(top = 6.dp)
+            .background(
+                color = if (isDarkMode) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.06f),
+                shape = RoundedCornerShape(10.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 3.dp)
+    )
 }
 
 // -----------------------------------------------------------------------------
