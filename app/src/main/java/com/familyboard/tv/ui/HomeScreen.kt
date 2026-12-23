@@ -182,7 +182,11 @@ fun HomeScreen(
     groceryTypeOptions: List<String> = emptyList(),
     eventTypeOptions: List<String> = emptyList(),
     onSubmitEntry: (String, String, Boolean, String?) -> Unit = { _, _, _, _ -> },
-    onCancelEntry: () -> Unit = {}
+    onCancelEntry: () -> Unit = {},
+    notionSettings: NotionSettingsUi? = null,
+    onOpenNotionSettings: () -> Unit = {},
+    onSubmitNotionSettings: (NotionDbIds, String) -> Unit = { _, _ -> },
+    onCancelNotionSettings: () -> Unit = {}
 ) {
     val primaryTextColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val secondaryTextColor = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF475569)
@@ -317,6 +321,7 @@ fun HomeScreen(
                 onSync = onSync,
                 weatherCity = weatherCity,
                 onOpenCityPicker = onOpenCityPicker,
+                onOpenNotionSettings = onOpenNotionSettings,
                 onToggleDarkMode = onToggleDarkMode,
                 onWallpaperClick = onWallpaperClick,
                 onToggleWallpapersEdit = onToggleWallpapersEdit,
@@ -457,6 +462,15 @@ fun HomeScreen(
                 isDarkMode = isDarkMode,
                 onSubmit = onSubmitEntry,
                 onCancel = onCancelEntry
+            )
+        }
+
+        if (notionSettings != null) {
+            NotionSettingsOverlay(
+                ui = notionSettings,
+                isDarkMode = isDarkMode,
+                onSubmit = onSubmitNotionSettings,
+                onCancel = onCancelNotionSettings
             )
         }
 
@@ -1027,6 +1041,138 @@ private fun EntryFormOverlay(
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun NotionSettingsOverlay(
+    ui: NotionSettingsUi,
+    isDarkMode: Boolean,
+    onSubmit: (NotionDbIds, String) -> Unit,
+    onCancel: () -> Unit
+) {
+    val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val labels = listOf(
+        "Token de la integración",
+        "Base de datos: Calendario",
+        "Base de datos: Tareas",
+        "Base de datos: Compra",
+        "Base de datos: Películas",
+        "Base de datos: Series"
+    )
+    val values = remember(ui) {
+        mutableStateListOf(ui.token, ui.ids.calendar, ui.ids.todos, ui.ids.shopping, ui.ids.movies, ui.ids.shows)
+    }
+    val requesters = remember(labels.size) { List(labels.size) { androidx.compose.ui.focus.FocusRequester() } }
+    val saveRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val cancelRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    var saveFocused by remember { mutableStateOf(false) }
+    var cancelFocused by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val stop = androidx.compose.ui.focus.FocusRequester.Cancel
+
+    LaunchedEffect(Unit) {
+        requesters.first().requestFocus()
+        keyboard?.show()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xCC000000)),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .padding(top = 24.dp)
+                .fillMaxWidth(0.78f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
+                .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
+                .padding(20.dp)
+        ) {
+            Text(text = "🔗 Bases de Notion", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = titleColor)
+            Text(
+                text = "Pega o escribe cada ID. Un campo vacío conserva su valor actual. ▲ ▼ cambian de campo",
+                fontSize = 12.sp,
+                color = subtextColor
+            )
+            labels.forEachIndexed { index, label ->
+                var fieldFocused by remember { mutableStateOf(false) }
+                Text(text = label, fontSize = 12.sp, color = subtextColor, fontWeight = FontWeight.Medium)
+                androidx.compose.foundation.text.BasicTextField(
+                    value = values[index],
+                    onValueChange = { values[index] = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = titleColor, fontSize = 17.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(FocusCyan),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Next
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(requesters[index])
+                        .focusProperties {
+                            up = if (index > 0) requesters[index - 1] else stop
+                            down = if (index < labels.lastIndex) requesters[index + 1] else saveRequester
+                            left = stop
+                            right = stop
+                        }
+                        .onFocusChanged {
+                            fieldFocused = it.isFocused
+                            if (!it.isFocused) keyboard?.hide()
+                        }
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isDarkMode) Color(0x22FFFFFF) else Color(0x0F000000))
+                        .border(
+                            width = if (fieldFocused) 2.5.dp else 1.dp,
+                            color = if (fieldFocused) FocusCyan else subtextColor,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                OverlayButton(
+                    label = "✓ Guardar",
+                    focused = saveFocused,
+                    isDarkMode = isDarkMode,
+                    onClick = {
+                        onSubmit(
+                            NotionDbIds.normalized(values[1], values[2], values[3], values[4], values[5]),
+                            values[0]
+                        )
+                    },
+                    modifier = Modifier
+                        .focusRequester(saveRequester)
+                        .focusProperties {
+                            up = requesters[labels.lastIndex]
+                            down = stop
+                            left = stop
+                            right = cancelRequester
+                        }
+                        .onFocusChanged { saveFocused = it.isFocused }
+                )
+                OverlayButton(
+                    label = "✕ Cancelar",
+                    focused = cancelFocused,
+                    isDarkMode = isDarkMode,
+                    onClick = onCancel,
+                    modifier = Modifier
+                        .focusRequester(cancelRequester)
+                        .focusProperties {
+                            up = requesters[labels.lastIndex]
+                            down = stop
+                            left = saveRequester
+                            right = stop
+                        }
+                        .onFocusChanged { cancelFocused = it.isFocused }
+                )
+            }
+        }
+    }
+}
+
 // -----------------------------------------------------------------------------
 // HOME PIECES: WEEK STRIP, DOCK, EDGE ARROWS, COUNT BUBBLES, CLOCK
 // -----------------------------------------------------------------------------
@@ -1421,6 +1567,7 @@ fun SettingsWallpaperScreen(
     onSync: () -> Unit,
     weatherCity: String,
     onOpenCityPicker: () -> Unit,
+    onOpenNotionSettings: () -> Unit,
     onToggleDarkMode: () -> Unit,
     onWallpaperClick: (WallpaperItem) -> Unit,
     onToggleWallpapersEdit: () -> Unit,
@@ -1432,6 +1579,10 @@ fun SettingsWallpaperScreen(
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     val cardBg = if (isDarkMode) Color(0x14FFFFFF) else Color(0xD9FFFFFF)
     val cardBorder = if (isDarkMode) Color(0x22FFFFFF) else Color(0x18000000)
+    val leftListState = rememberLazyListState()
+    LaunchedEffect(focusedIndex) {
+        if (focusedIndex in 0..5) leftListState.ensureVisible(focusedIndex + if (focusedIndex >= 2) 1 else 0)
+    }
 
     Column(
         modifier = Modifier
@@ -1465,160 +1616,194 @@ fun SettingsWallpaperScreen(
                     .padding(24.dp)
             ) {
                 Text(text = "🌓 Modo de Color", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Option 0: Dark mode
-                val isDarkFocused = focusedIndex == 0
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .scale(if (isDarkFocused) 1.03f else 1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isDarkFocused) Color(0x3338BDF8) else if (isDarkMode) Color(0x180284C7) else Color(0x0A000000))
-                        .border(
-                            width = if (isDarkFocused) 2.5.dp else if (isDarkMode) 1.5.dp else 1.dp,
-                            color = if (isDarkFocused) FocusCyan else if (isDarkMode) Color(0xFF0284C7) else Color(0x18000000),
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .clickable { if (!isDarkMode) onToggleDarkMode() }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                LazyColumn(
+                    state = leftListState,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(text = "🌙", fontSize = 24.sp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "Modo Oscuro", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                        Text(text = "Ideal para noche y fondos oscuros", fontSize = 12.sp, color = subtextColor)
-                    }
-                    if (isDarkMode) {
-                        Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Option 1: Light mode
-                val isLightFocused = focusedIndex == 1
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .scale(if (isLightFocused) 1.03f else 1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isLightFocused) Color(0x3338BDF8) else if (!isDarkMode) Color(0x180284C7) else Color(0x0A000000))
-                        .border(
-                            width = if (isLightFocused) 2.5.dp else if (!isDarkMode) 1.5.dp else 1.dp,
-                            color = if (isLightFocused) FocusCyan else if (!isDarkMode) Color(0xFF0284C7) else Color(0x18000000),
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .clickable { if (isDarkMode) onToggleDarkMode() }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(text = "☀️", fontSize = 24.sp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "Modo Claro", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                        Text(text = "Alto contraste para fondos iluminados", fontSize = 12.sp, color = subtextColor)
-                    }
-                    if (!isDarkMode) {
-                        Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Option 2: Direct Shortcut to Android TV Settings
-                val isSettingsFocused = focusedIndex == 2
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .scale(if (isSettingsFocused) 1.03f else 1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSettingsFocused) Color(0x3338BDF8) else Color(0x12888888))
-                        .border(
-                            width = if (isSettingsFocused) 2.5.dp else 1.dp,
-                            color = if (isSettingsFocused) FocusCyan else cardBorder,
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .clickable {
-                            try {
-                                context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                })
-                            } catch (e: Exception) {}
+                    item {
+                        val isDarkFocused = focusedIndex == 0
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isDarkFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isDarkFocused) Color(0x3338BDF8) else if (isDarkMode) Color(0x180284C7) else Color(0x0A000000))
+                                .border(
+                                    width = if (isDarkFocused) 2.5.dp else if (isDarkMode) 1.5.dp else 1.dp,
+                                    color = if (isDarkFocused) FocusCyan else if (isDarkMode) Color(0xFF0284C7) else Color(0x18000000),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { if (!isDarkMode) onToggleDarkMode() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = "🌙", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Modo Oscuro", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = "Ideal para noche y fondos oscuros", fontSize = 12.sp, color = subtextColor)
+                            }
+                            if (isDarkMode) {
+                                Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            }
                         }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(text = "⚙️", fontSize = 24.sp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "Ajustes de TV", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                        Text(text = "WiFi, Pantalla, Sonido y Sistema Android", fontSize = 12.sp, color = subtextColor)
                     }
-                    Text(text = "▶", color = subtextColor, fontSize = 16.sp)
-                }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                val isSyncFocused = focusedIndex == 3
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .scale(if (isSyncFocused) 1.03f else 1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSyncFocused) Color(0x3338BDF8) else Color(0x12888888))
-                        .border(
-                            width = if (isSyncFocused) 2.5.dp else 1.dp,
-                            color = if (isSyncFocused) FocusCyan else cardBorder,
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .clickable { onSync() }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(text = if (syncing) "⏳" else "🔄", fontSize = 24.sp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "Sincronizar", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                        Text(
-                            text = if (syncing) "Sincronizando…" else "Traer los datos de Notion ahora",
-                            fontSize = 12.sp,
-                            color = subtextColor
-                        )
+                    item {
+                        val isLightFocused = focusedIndex == 1
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isLightFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isLightFocused) Color(0x3338BDF8) else if (!isDarkMode) Color(0x180284C7) else Color(0x0A000000))
+                                .border(
+                                    width = if (isLightFocused) 2.5.dp else if (!isDarkMode) 1.5.dp else 1.dp,
+                                    color = if (isLightFocused) FocusCyan else if (!isDarkMode) Color(0xFF0284C7) else Color(0x18000000),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { if (isDarkMode) onToggleDarkMode() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = "☀️", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Modo Claro", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = "Alto contraste para fondos iluminados", fontSize = 12.sp, color = subtextColor)
+                            }
+                            if (!isDarkMode) {
+                                Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            }
+                        }
                     }
-                    Text(text = "▶", color = subtextColor, fontSize = 16.sp)
-                }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                    item { Spacer(modifier = Modifier.height(12.dp)) }
 
-                val isCityFocused = focusedIndex == 4
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .scale(if (isCityFocused) 1.03f else 1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isCityFocused) Color(0x3338BDF8) else Color(0x12888888))
-                        .border(
-                            width = if (isCityFocused) 2.5.dp else 1.dp,
-                            color = if (isCityFocused) FocusCyan else cardBorder,
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .clickable { onOpenCityPicker() }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(text = "🌦️", fontSize = 24.sp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "Ciudad del tiempo", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                        Text(
-                            text = "Tiempo de $weatherCity",
-                            fontSize = 12.sp,
-                            color = subtextColor
-                        )
+                    item {
+                        val isSettingsFocused = focusedIndex == 2
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isSettingsFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSettingsFocused) Color(0x3338BDF8) else Color(0x12888888))
+                                .border(
+                                    width = if (isSettingsFocused) 2.5.dp else 1.dp,
+                                    color = if (isSettingsFocused) FocusCyan else cardBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    try {
+                                        context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        })
+                                    } catch (e: Exception) {}
+                                }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = "⚙️", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Ajustes de TV", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = "WiFi, Pantalla, Sonido y Sistema Android", fontSize = 12.sp, color = subtextColor)
+                            }
+                            Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+                        }
                     }
-                    Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+
+                    item {
+                        val isSyncFocused = focusedIndex == 3
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isSyncFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSyncFocused) Color(0x3338BDF8) else Color(0x12888888))
+                                .border(
+                                    width = if (isSyncFocused) 2.5.dp else 1.dp,
+                                    color = if (isSyncFocused) FocusCyan else cardBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onSync() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = if (syncing) "⏳" else "🔄", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Sincronizar", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(
+                                    text = if (syncing) "Sincronizando…" else "Traer los datos de Notion ahora",
+                                    fontSize = 12.sp,
+                                    color = subtextColor
+                                )
+                            }
+                            Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+                        }
+                    }
+
+                    item {
+                        val isCityFocused = focusedIndex == 4
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isCityFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isCityFocused) Color(0x3338BDF8) else Color(0x12888888))
+                                .border(
+                                    width = if (isCityFocused) 2.5.dp else 1.dp,
+                                    color = if (isCityFocused) FocusCyan else cardBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onOpenCityPicker() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = "🌦️", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Ciudad del tiempo", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(
+                                    text = "Tiempo de $weatherCity",
+                                    fontSize = 12.sp,
+                                    color = subtextColor
+                                )
+                            }
+                            Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+                        }
+                    }
+
+                    item {
+                        val isNotionFocused = focusedIndex == 5
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isNotionFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isNotionFocused) Color(0x3338BDF8) else Color(0x12888888))
+                                .border(
+                                    width = if (isNotionFocused) 2.5.dp else 1.dp,
+                                    color = if (isNotionFocused) FocusCyan else cardBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onOpenNotionSettings() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = "🔗", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Bases de Notion", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = "IDs de las bases de datos y token", fontSize = 12.sp, color = subtextColor)
+                            }
+                            Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+                        }
+                    }
                 }
             }
 
