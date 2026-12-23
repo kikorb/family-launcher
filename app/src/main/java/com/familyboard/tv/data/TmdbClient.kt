@@ -7,12 +7,14 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 object TmdbClient {
     private const val TAG = "FamilyBoardTmdb"
     private const val IMAGE_BASE = "https://image.tmdb.org/t/p/w342"
+    private const val PROVIDER_REGION = "ES"
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
@@ -48,6 +50,45 @@ object TmdbClient {
         } catch (e: Exception) {
             Log.w(TAG, "search failed", e)
             null
+        }
+    }
+
+    suspend fun watchProviders(tmdbId: Long, isShow: Boolean): List<TmdbProvider>? = withContext(Dispatchers.IO) {
+        if (BuildConfig.TMDB_API_KEY.isEmpty() || tmdbId <= 0L) return@withContext null
+        try {
+            val url = "https://api.themoviedb.org/3/${if (isShow) "tv" else "movie"}/$tmdbId/watch/providers".toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("api_key", BuildConfig.TMDB_API_KEY)
+                .build()
+            client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                val root = JSONObject(resp.body?.string() ?: "{}")
+                val results = root.optJSONObject("results") ?: return@withContext emptyList()
+                val region = results.optJSONObject(PROVIDER_REGION) ?: return@withContext emptyList()
+                val flat = parseProviders(region.optJSONArray("flatrate"), "flatrate")
+                val rent = parseProviders(region.optJSONArray("rent"), "rent")
+                val buy = parseProviders(region.optJSONArray("buy"), "buy")
+                (flat + rent + buy).distinctBy { it.id }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "watchProviders failed", e)
+            null
+        }
+    }
+
+    private fun parseProviders(arr: JSONArray?, kind: String): List<TmdbProvider> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val p = arr.getJSONObject(i)
+            val name = p.optString("provider_name", "")
+            if (name.isBlank()) return@mapNotNull null
+            val logo = p.optString("logo_path", "")
+            TmdbProvider(
+                id = p.optLong("provider_id"),
+                name = name,
+                logoUrl = if (logo.isNotEmpty() && logo != "null") "https://image.tmdb.org/t/p/w92$logo" else "",
+                kind = kind
+            )
         }
     }
 }

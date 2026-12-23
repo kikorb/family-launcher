@@ -90,6 +90,22 @@ data class SearchUi(
     val failed: Boolean = false
 )
 
+data class ProvidersUi(
+    val title: String,
+    val isShow: Boolean,
+    val providers: List<TmdbProvider>,
+    val installedNames: Set<String>,
+    val loading: Boolean = false,
+    val failed: Boolean = false
+) {
+    fun kindLabel(index: Int): String = when (providers.getOrNull(index)?.kind) {
+        "flatrate" -> "Incluido"
+        "rent" -> "Alquilar"
+        "buy" -> "Comprar"
+        else -> ""
+    }
+}
+
 @Composable
 fun HomeScreen(
     installedApps: List<InstalledApp>,
@@ -171,6 +187,10 @@ fun HomeScreen(
     searchIndex: Int = 0,
     onSearchPick: (Int) -> Unit = {},
     onSearchDismiss: () -> Unit = {},
+    providers: ProvidersUi? = null,
+    providersIndex: Int = 0,
+    onProviderPick: (Int) -> Unit = {},
+    onProviderDismiss: () -> Unit = {},
     onOpenCalendarChoice: (String) -> Unit = {},
     calendarChoiceDate: String? = null,
     calendarChoiceIndex: Int = 0,
@@ -495,6 +515,16 @@ fun HomeScreen(
                 isDarkMode = isDarkMode,
                 onPick = onSearchPick,
                 onDismiss = onSearchDismiss
+            )
+        }
+
+        if (providers != null) {
+            ProvidersOverlay(
+                ui = providers,
+                selectedIndex = providersIndex,
+                isDarkMode = isDarkMode,
+                onPick = onProviderPick,
+                onDismiss = onProviderDismiss
             )
         }
 
@@ -3198,6 +3228,114 @@ fun SearchOverlay(
                             }
                         }
                         repeat(5 - rowCells.size) { Spacer(modifier = Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProvidersOverlay(
+    ui: ProvidersUi,
+    selectedIndex: Int,
+    isDarkMode: Boolean,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val cells = ui.providers.size + 1
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xCC000000))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth(0.9f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
+                .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
+                .padding(20.dp)
+        ) {
+            Text(
+                text = "Dónde ver: «${ui.title}»",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = titleColor
+            )
+            when {
+                ui.loading -> Text(text = "Buscando servicios…", fontSize = 15.sp, color = subtextColor)
+                ui.failed -> Text(text = "No se pudieron cargar los servicios.", fontSize = 15.sp, color = subtextColor)
+                ui.providers.isEmpty() -> Text(text = "Sin servicios disponibles en España ahora.", fontSize = 15.sp, color = subtextColor)
+                else -> Text(text = "Elige un servicio con OK", fontSize = 13.sp, color = subtextColor)
+            }
+            if (!ui.loading && !ui.failed && ui.providers.isNotEmpty()) {
+                (0 until cells).chunked(4).forEach { rowCells ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowCells.forEach { i ->
+                            val focused = i == selectedIndex
+                            val provider = ui.providers.getOrNull(i)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .scale(if (focused) 1.05f else 1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (focused) Color(0x3338BDF8) else if (isDarkMode) Color(0x18FFFFFF) else Color(0x0F000000))
+                                    .border(
+                                        width = if (focused) 2.5.dp else 1.dp,
+                                        color = if (focused) FocusCyan else if (isDarkMode) Color(0x33FFFFFF) else Color(0x22000000),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable { onPick(i) }
+                                    .padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isDarkMode) Color(0x33FFFFFF) else Color(0x14000000)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (provider != null && provider.logoUrl.isNotEmpty()) {
+                                        AsyncImage(
+                                            model = provider.logoUrl,
+                                            contentDescription = provider.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Text(text = if (provider == null) "🔎" else provider.name.take(1), fontSize = 24.sp, color = titleColor)
+                                    }
+                                }
+                                Text(
+                                    text = provider?.name ?: "Ver en la web",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = titleColor,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 14.sp
+                                )
+                                if (provider != null) {
+                                    val installed = ui.installedNames.any { it.equals(provider.name, ignoreCase = true) }
+                                    Text(
+                                        text = if (installed) "Instalado" else ui.kindLabel(i),
+                                        fontSize = 11.sp,
+                                        color = if (installed) FocusCyan else subtextColor
+                                    )
+                                }
+                            }
+                        }
+                        repeat(4 - rowCells.size) { Spacer(modifier = Modifier.weight(1f)) }
                     }
                 }
             }
