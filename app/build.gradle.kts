@@ -38,6 +38,7 @@ android {
 
         buildConfigField("String", "PERSONAL_NOTION_TOKEN", "\"${secret("PERSONAL_NOTION")}\"")
         buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY")}\"")
+        buildConfigField("String", "WATCHMODE_API_KEY", "\"${secret("WATCHMODE_API_KEY")}\"")
     }
 
     signingConfigs {

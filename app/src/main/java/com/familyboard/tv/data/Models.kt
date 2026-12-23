@@ -294,7 +294,18 @@ data class TmdbProvider(
     val id: Long,
     val name: String,
     val logoUrl: String,
-    val kind: String
+    val kind: String,
+    val deepLink: String = ""
+)
+
+data class WatchmodeSource(
+    val id: Long,
+    val name: String,
+    val type: String,
+    val webUrl: String,
+    val deepLink: String,
+    val price: Double?,
+    val format: String?
 )
 
 fun List<WatchItem>.visibleWatch(now: Long = System.currentTimeMillis()): List<WatchItem> =
