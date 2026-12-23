@@ -114,8 +114,6 @@ fun HomeScreen(
     monthDayFocusedIndex: Int,
     monthOffset: Int = 0,
     onChangeMonth: (Int) -> Unit = {},
-    calendarEditMode: Boolean = false,
-    onToggleCalendarEdit: () -> Unit = {},
     listFocusedColumn: Int,
     taskFocusedIndex: Int,
     groceryFocusedIndex: Int,
@@ -165,8 +163,9 @@ fun HomeScreen(
     onOpenCalendarChoice: (String) -> Unit = {},
     calendarChoiceDate: String? = null,
     calendarChoiceIndex: Int = 0,
+    calendarChoiceActionIndex: Int = 0,
     calendarChoiceEvents: List<CalendarEvent> = emptyList(),
-    onCalendarChoose: (Int) -> Unit = {},
+    onCalendarAction: (Int, Int) -> Unit = { _, _ -> },
     onDismissCalendarChoice: () -> Unit = {},
     entryForm: EntryForm? = null,
     taskWhoOptions: List<String> = emptyList(),
@@ -317,9 +316,7 @@ fun HomeScreen(
                 isDarkMode = isDarkMode,
                 focusedDay = monthDayFocusedIndex,
                 monthOffset = monthOffset,
-                editMode = calendarEditMode,
                 onChangeMonth = onChangeMonth,
-                onToggleEditMode = onToggleCalendarEdit,
                 onOpenCalendarChoice = onOpenCalendarChoice
             )
         }
@@ -410,10 +407,10 @@ fun HomeScreen(
             CalendarChoiceOverlay(
                 dateStr = calendarChoiceDate,
                 events = calendarChoiceEvents,
-                editMode = calendarEditMode,
                 selectedIndex = calendarChoiceIndex,
+                actionIndex = calendarChoiceActionIndex,
                 isDarkMode = isDarkMode,
-                onChoose = onCalendarChoose,
+                onAction = onCalendarAction,
                 onDismiss = onDismissCalendarChoice
             )
         }
@@ -509,14 +506,15 @@ private fun OverlayButton(
 private fun CalendarChoiceOverlay(
     dateStr: String,
     events: List<CalendarEvent>,
-    editMode: Boolean,
     selectedIndex: Int,
+    actionIndex: Int,
     isDarkMode: Boolean,
-    onChoose: (Int) -> Unit,
+    onAction: (Int, Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val cardBorder = if (isDarkMode) Color(0x22FFFFFF) else Color(0x18000000)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -526,31 +524,66 @@ private fun CalendarChoiceOverlay(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .clip(RoundedCornerShape(24.dp))
                 .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
                 .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
-                .padding(horizontal = 48.dp, vertical = 28.dp)
+                .padding(horizontal = 40.dp, vertical = 24.dp)
         ) {
-            Text(text = if (editMode) "Editar evento" else "Nuevo evento", fontSize = 14.sp, color = subtextColor)
             Text(text = formatDateEs(dateStr), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = titleColor)
-            if (!editMode) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OverlayButton("🎤 Dictar", selectedIndex == 0, isDarkMode, { onChoose(0) })
-                    OverlayButton("⌨ Escribir", selectedIndex == 1, isDarkMode, { onChoose(1) })
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    events.forEachIndexed { i, ev ->
-                        OverlayButton(
-                            label = "✎ " + (ev.time?.let { "$it · " } ?: "") + ev.title +
-                                (if (ev.type.isNotBlank()) "  ·  ${ev.type}" else "") +
-                                (if (ev.repeatsYearly) "  ↻" else ""),
-                            focused = selectedIndex == i + 2,
-                            isDarkMode = isDarkMode,
-                            onClick = { onChoose(i + 2) }
+            Text(
+                text = "◀ ▶ cambian la acción · ▲ ▼ cambian de fila · Atrás cierra",
+                fontSize = 12.sp,
+                color = subtextColor
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                OverlayButton("🎤 Dictar", selectedIndex == -2, isDarkMode, onClick = { onAction(-2, 0) })
+                OverlayButton("⌨ Escribir", selectedIndex == -1, isDarkMode, onClick = { onAction(-1, 0) })
+            }
+            events.forEachIndexed { index, ev ->
+                val isFocused = selectedIndex == index
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .scale(if (isFocused) 1.02f else 1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isFocused) Color(0x3338BDF8) else if (isDarkMode) Color(0x18FFFFFF) else Color(0xE8FFFFFF))
+                        .border(
+                            width = if (isFocused) 2.dp else 1.dp,
+                            color = if (isFocused) FocusCyan else cardBorder,
+                            shape = RoundedCornerShape(12.dp)
                         )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = eventEmoji(ev.type) + ev.title,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = titleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val detail = listOfNotNull(
+                            ev.time,
+                            ev.type.ifBlank { null },
+                            if (ev.repeatsYearly) "↻ cada año" else null
+                        ).joinToString("  ·  ")
+                        if (detail.isNotEmpty()) {
+                            Text(text = detail, fontSize = 12.sp, color = subtextColor, maxLines = 1)
+                        }
+                    }
+                    if (isFocused) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ActionIconButton("✎", actionIndex == 0, isDarkMode) { onAction(index, 0) }
+                            ActionIconButton("✕", actionIndex == 1, isDarkMode, accentColor = Color(0xFFEF4444)) { onAction(index, 1) }
+                        }
                     }
                 }
             }
@@ -1644,16 +1677,13 @@ fun MonthCalendarScreen(
     isDarkMode: Boolean,
     focusedDay: Int,
     monthOffset: Int = 0,
-    editMode: Boolean = false,
     onChangeMonth: (Int) -> Unit = {},
-    onToggleEditMode: () -> Unit = {},
     onOpenCalendarChoice: (String) -> Unit = {}
 ) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     val cardBg = if (isDarkMode) Color(0x14FFFFFF) else Color(0xD9FFFFFF)
     val cardBorder = if (isDarkMode) Color(0x22FFFFFF) else Color(0x18000000)
-    val amber = Color(0xFFFBBF24)
 
     val now = remember(monthOffset) {
         Calendar.getInstance().apply {
@@ -1692,18 +1722,6 @@ fun MonthCalendarScreen(
                     textAlign = TextAlign.Center
                 )
                 MonthArrow("▶", focusedDay == -1, isDarkMode, titleColor) { onChangeMonth(1) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (editMode) Text(text = "Pulsa OK sobre un día para editar sus eventos", fontSize = 12.sp, color = amber)
-                HeaderChip(
-                    label = if (editMode) "✓ Listo" else "✎ Editar",
-                    focused = focusedDay == -2,
-                    isDarkMode = isDarkMode,
-                    titleColor = titleColor,
-                    cardBorder = cardBorder,
-                    active = editMode,
-                    onClick = onToggleEditMode
-                )
             }
         }
 
@@ -1765,7 +1783,7 @@ fun MonthCalendarScreen(
                                 )
                                 .border(
                                     width = if (isFocused) 2.5.dp else if (isToday) 1.5.dp else 1.dp,
-                                    color = if (isFocused) FocusCyan else if (isToday) FocusCyan.copy(alpha = 0.6f) else if (editMode && dayEvents.isNotEmpty()) amber else cardBorder,
+                                    color = if (isFocused) FocusCyan else if (isToday) FocusCyan.copy(alpha = 0.6f) else cardBorder,
                                     shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable { onOpenCalendarChoice(dateStr) }
