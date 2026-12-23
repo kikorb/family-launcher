@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -102,6 +104,12 @@ fun HomeScreen(
     changeBadge: ChangeBadge? = null,
     onDismissChangeBadge: () -> Unit = {},
     weather: WeatherInfo,
+    weatherCity: String = "",
+    cityPickerOpen: Boolean = false,
+    cityPickerIndex: Int = 0,
+    onCityPick: (Int) -> Unit = {},
+    onDismissCityPicker: () -> Unit = {},
+    onOpenCityPicker: () -> Unit = {},
     staleData: Boolean = false,
     syncing: Boolean = false,
     onSync: () -> Unit = {},
@@ -218,6 +226,10 @@ fun HomeScreen(
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     WeekStrip(weather = weather, events = events, isDarkMode = isDarkMode)
+                    if (weather.hourly.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        HourlyStrip(hourly = weather.hourly, isDarkMode = isDarkMode)
+                    }
                 }
 
                 NextEventBanner(events = events, isDarkMode = isDarkMode)
@@ -303,6 +315,8 @@ fun HomeScreen(
                 wallpapersEditMode = wallpapersEditMode,
                 syncing = syncing,
                 onSync = onSync,
+                weatherCity = weatherCity,
+                onOpenCityPicker = onOpenCityPicker,
                 onToggleDarkMode = onToggleDarkMode,
                 onWallpaperClick = onWallpaperClick,
                 onToggleWallpapersEdit = onToggleWallpapersEdit,
@@ -417,6 +431,16 @@ fun HomeScreen(
                 isDarkMode = isDarkMode,
                 onAction = onCalendarAction,
                 onDismiss = onDismissCalendarChoice
+            )
+        }
+
+        if (cityPickerOpen) {
+            CityPickerOverlay(
+                cities = WeatherCities.all,
+                selectedIndex = cityPickerIndex,
+                isDarkMode = isDarkMode,
+                onPick = onCityPick,
+                onDismiss = onDismissCityPicker
             )
         }
 
@@ -590,6 +614,123 @@ private fun CalendarChoiceOverlay(
                             ActionIconButton("✕", actionIndex == 1, isDarkMode, accentColor = Color(0xFFEF4444)) { onAction(index, 1) }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CityPickerOverlay(
+    cities: List<WeatherCity>,
+    selectedIndex: Int,
+    isDarkMode: Boolean,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val cardBorder = if (isDarkMode) Color(0x22FFFFFF) else Color(0x18000000)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xAA000000))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
+                .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
+                .padding(horizontal = 40.dp, vertical = 24.dp)
+        ) {
+            Text(text = "🌦️ Ciudad del tiempo", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = titleColor)
+            Text(
+                text = "▲ ▼ cambian de ciudad · OK elige · Atrás cierra",
+                fontSize = 12.sp,
+                color = subtextColor
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                cities.forEachIndexed { index, city ->
+                    val isFocused = index == selectedIndex
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .scale(if (isFocused) 1.02f else 1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isFocused) Color(0x3338BDF8) else if (isDarkMode) Color(0x18FFFFFF) else Color(0xE8FFFFFF))
+                            .border(
+                                width = if (isFocused) 2.dp else 1.dp,
+                                color = if (isFocused) FocusCyan else cardBorder,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onPick(index) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = city.name,
+                            fontSize = 15.sp,
+                            fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isFocused) FocusCyan else titleColor
+                        )
+                        if (isFocused) {
+                            Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HourlyStrip(hourly: List<HourForecast>, isDarkMode: Boolean) {
+    val textColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val mutedColor = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF475569)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        hourly.forEach { hour ->
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isDarkMode) Color(0x990F172A) else Color(0xE6FFFFFF))
+                    .border(
+                        width = 1.dp,
+                        color = if (isDarkMode) Color(0x33FFFFFF) else Color(0x18000000),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = hour.label,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = mutedColor
+                )
+                Text(text = hour.iconEmoji, fontSize = 18.sp)
+                Text(
+                    text = "${hour.tempC}°",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
+                if (hour.rainPct >= 30) {
+                    Text(
+                        text = "💧${hour.rainPct}%",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isDarkMode) FocusCyan else Color(0xFF0369A1)
+                    )
                 }
             }
         }
@@ -1278,6 +1419,8 @@ fun SettingsWallpaperScreen(
     wallpapersEditMode: Boolean,
     syncing: Boolean,
     onSync: () -> Unit,
+    weatherCity: String,
+    onOpenCityPicker: () -> Unit,
     onToggleDarkMode: () -> Unit,
     onWallpaperClick: (WallpaperItem) -> Unit,
     onToggleWallpapersEdit: () -> Unit,
@@ -1440,6 +1583,37 @@ fun SettingsWallpaperScreen(
                         Text(text = "Sincronizar", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
                         Text(
                             text = if (syncing) "Sincronizando…" else "Traer los datos de Notion ahora",
+                            fontSize = 12.sp,
+                            color = subtextColor
+                        )
+                    }
+                    Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                val isCityFocused = focusedIndex == 4
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .scale(if (isCityFocused) 1.03f else 1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isCityFocused) Color(0x3338BDF8) else Color(0x12888888))
+                        .border(
+                            width = if (isCityFocused) 2.5.dp else 1.dp,
+                            color = if (isCityFocused) FocusCyan else cardBorder,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        .clickable { onOpenCityPicker() }
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(text = "🌦️", fontSize = 24.sp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Ciudad del tiempo", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                        Text(
+                            text = "Tiempo de $weatherCity",
                             fontSize = 12.sp,
                             color = subtextColor
                         )
