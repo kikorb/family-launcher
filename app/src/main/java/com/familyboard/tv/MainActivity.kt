@@ -100,6 +100,9 @@ class MainActivity : ComponentActivity() {
     private val seenGroceryIds = mutableMapOf<String, Boolean>()
     private var changeBadgeBaseline = false
     private val weatherState = mutableStateOf(WeatherInfo(21, "Soleado", "☀️"))
+    private val weatherCityState = mutableStateOf(WeatherCities.default)
+    private val cityPickerOpenState = mutableStateOf(false)
+    private val cityPickerIndexState = mutableIntStateOf(0)
     private val syncingState = mutableStateOf(false)
     private var syncJob: kotlinx.coroutines.Job? = null
     private var lastSyncAt = 0L
@@ -143,6 +146,7 @@ class MainActivity : ComponentActivity() {
         wallpaperState.value = WallpaperCatalog.builtIns.first().assetPath
 
         isDarkModeState.value = prefs.getBoolean("dark", true)
+        weatherCityState.value = WeatherCities.resolve(prefs.getString("weather_city", null))
         val savedWallpaper = prefs.getString("wallpaper", null)?.replace("wallpaper_fedora43.png", "wallpaper_fedora43.jpg")
         if (savedWallpaper != null && allWallpapers.any { it.assetPath == savedWallpaper }) {
             wallpaperState.value = savedWallpaper
@@ -197,6 +201,12 @@ class MainActivity : ComponentActivity() {
                 changeBadge = changeBadgeState.value,
                 onDismissChangeBadge = { dismissChangeBadge() },
                 weather = weatherState.value,
+                weatherCity = weatherCityState.value.name,
+                cityPickerOpen = cityPickerOpenState.value,
+                cityPickerIndex = cityPickerIndexState.intValue,
+                onCityPick = { index -> WeatherCities.all.getOrNull(index)?.let { setWeatherCity(it) } },
+                onDismissCityPicker = { cityPickerOpenState.value = false },
+                onOpenCityPicker = { openCityPicker() },
                 staleData = staleDataState.value,
                 syncing = syncingState.value,
                 onSync = { syncNow(force = true) },
@@ -1013,6 +1023,15 @@ class MainActivity : ComponentActivity() {
         prefs.edit().putString("change_badge", ChangeBadge.encode(ChangeBadge())).apply()
     }
 
+    private fun setWeatherCity(city: WeatherCity) {
+        weatherCityState.value = city
+        prefs.edit().putString("weather_city", city.name).apply()
+        cityPickerOpenState.value = false
+        lifecycleScope.launch {
+            runCatching { weatherState.value = WeatherClient.fetchWeather(city) }
+        }
+    }
+
     private fun syncNow(force: Boolean = false) {
         if (BuildConfig.PERSONAL_NOTION_TOKEN.isEmpty()) return
         if (syncJob?.isActive == true) return
@@ -1021,7 +1040,7 @@ class MainActivity : ComponentActivity() {
         syncingState.value = true
         syncJob = lifecycleScope.launch {
             lastSyncAt = now
-            runCatching { weatherState.value = WeatherClient.fetchGranadaWeather() }
+            runCatching { weatherState.value = WeatherClient.fetchWeather(weatherCityState.value) }
             lastSyncSucceeded = runCatching { syncNotionData() }.getOrDefault(false)
             syncingState.value = false
         }
@@ -1092,6 +1111,7 @@ class MainActivity : ComponentActivity() {
             wallpaperSearchState.value != null -> closeWallpaperSearch()
             searchUiState.value != null -> closeSearch()
             entryFormState.value != null -> entryFormState.value = null
+            cityPickerOpenState.value -> cityPickerOpenState.value = false
             calendarChoiceDateState.value != null -> calendarChoiceDateState.value = null
             voiceListeningState.value -> {
                 voiceListeningState.value = false
@@ -1133,6 +1153,11 @@ class MainActivity : ComponentActivity() {
         }
 
         if (entryFormState.value != null) return super.dispatchKeyEvent(event)
+
+        if (cityPickerOpenState.value) {
+            handleCityPickerKey(event.keyCode)
+            return true
+        }
 
         if (calendarChoiceDateState.value != null) {
             handleCalendarChoiceKey(event.keyCode)
@@ -1225,17 +1250,17 @@ class MainActivity : ComponentActivity() {
         val items = allWallpapers
         val lastWallpaper = 10 + items.size - 1
         val idx = settingsIndexState.intValue
-        val inThemeCard = idx in 0..3
+        val inThemeCard = idx in 0..4
         val inChips = idx in 7..9
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> settingsIndexState.intValue = when {
-                inThemeCard -> if (idx > 0) idx - 1 else 3
+                inThemeCard -> if (idx > 0) idx - 1 else 4
                 inChips -> idx
                 idx == 10 -> 8
                 else -> idx - 1
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> settingsIndexState.intValue = when {
-                inThemeCard -> if (idx < 3) idx + 1 else 0
+                inThemeCard -> if (idx < 4) idx + 1 else 0
                 inChips -> 10
                 idx < lastWallpaper -> idx + 1
                 else -> idx
@@ -1254,11 +1279,31 @@ class MainActivity : ComponentActivity() {
                 1 -> setDarkMode(false)
                 2 -> launchAppPackage("com.android.tv.settings")
                 3 -> syncNow(force = true)
+                4 -> openCityPicker()
                 7 -> wallpapersEditModeState.value = !wallpapersEditModeState.value
                 8 -> entryFormState.value = EntryForm(EntryKind.WALLPAPER)
                 9 -> startVoice(VoiceInputMode.SearchWallpaper)
                 else -> items.getOrNull(idx - 10)?.let { onWallpaperClicked(it) }
             }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun openCityPicker() {
+        cityPickerIndexState.intValue = WeatherCities.all.indexOf(weatherCityState.value).coerceAtLeast(0)
+        cityPickerOpenState.value = true
+    }
+
+    private fun handleCityPickerKey(keyCode: Int): Boolean {
+        val cities = WeatherCities.all
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP ->
+                cityPickerIndexState.intValue = (cityPickerIndexState.intValue - 1 + cities.size) % cities.size
+            KeyEvent.KEYCODE_DPAD_DOWN ->
+                cityPickerIndexState.intValue = (cityPickerIndexState.intValue + 1) % cities.size
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER ->
+                cities.getOrNull(cityPickerIndexState.intValue)?.let { setWeatherCity(it) }
             else -> return false
         }
         return true
