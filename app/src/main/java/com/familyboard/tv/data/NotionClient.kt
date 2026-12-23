@@ -161,7 +161,8 @@ object NotionClient {
                     watched = watched,
                     watchedAt = if (watched) lastEdited else null,
                     tmdbId = numberOf(props, "TMDB ID")?.toLong(),
-                    createdAt = parseIsoTimestamp(item.optString("created_time"))
+                    createdAt = parseIsoTimestamp(item.optString("created_time")),
+                    pg = getPgRating(title, numberOf(props, "TMDB ID")?.toLong(), dbId == DB_SHOWS)
                 )
             )
         }
@@ -246,6 +247,13 @@ object NotionClient {
             if (title.isNotEmpty()) out.add(GroceryItem(item.optString("id"), title, selectName(props, "Type"), isPurchased, if (isPurchased) lastEdited else null))
         }
         return out.sortedBy { it.completed }
+    }
+
+    suspend fun archivePage(pageId: String, token: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().put("archived", true).toString().toRequestBody(JSON)
+            client.newCall(request("$NOTION_BASE/pages/$pageId", token).patch(body).build()).execute().use { it.isSuccessful }
+        } catch (e: Exception) { false }
     }
 
     private fun patchPage(pageId: String, properties: JSONObject, token: String): Boolean = try {
