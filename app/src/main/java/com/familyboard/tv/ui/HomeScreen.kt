@@ -186,7 +186,10 @@ fun HomeScreen(
     notionSettings: NotionSettingsUi? = null,
     onOpenNotionSettings: () -> Unit = {},
     onSubmitNotionSettings: (NotionDbIds, String) -> Unit = { _, _ -> },
-    onCancelNotionSettings: () -> Unit = {}
+    onCancelNotionSettings: () -> Unit = {},
+    screensaverActive: Boolean = false,
+    screensaverWallpapers: List<WallpaperItem> = emptyList(),
+    screensaverIndex: Int = 0
 ) {
     val primaryTextColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val secondaryTextColor = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF475569)
@@ -504,6 +507,14 @@ fun HomeScreen(
                 onDismiss = onDismissDice
             )
         }
+
+        ScreensaverLayer(
+            active = screensaverActive,
+            wallpapers = screensaverWallpapers,
+            startIndex = screensaverIndex,
+            weather = weather,
+            events = events
+        )
     }
 }
 
