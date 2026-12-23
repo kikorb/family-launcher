@@ -39,6 +39,7 @@ object NotionClient {
     const val DB_SHOWS = "4142de7c-053e-81c5-8dd3-dc00f4769c5d"
 
     private const val REPEAT_PROPERTY = "Repetir cada año"
+    private const val TIME_PROPERTY = "Hora"
     private const val SEVEN_DAYS_MS = 7L * 24L * 60L * 60L * 1000L
     private const val MAX_PAGES = 5
 
@@ -110,6 +111,7 @@ object NotionClient {
     private fun fetchOptions(token: String): NotionOptions {
         val calendarProps = databaseProperties(DB_CALENDAR, token)
         if (!calendarProps.has(REPEAT_PROPERTY)) addRepeatProperty(token)
+        if (!calendarProps.has(TIME_PROPERTY)) addTimeProperty(token)
         return NotionOptions(
             who = selectOptions(databaseProperties(DB_TODO, token), "Quién"),
             groceryTypes = selectOptions(databaseProperties(DB_SHOPPING, token), "Type"),
@@ -123,6 +125,26 @@ object NotionClient {
             .put("properties", JSONObject().put(REPEAT_PROPERTY, JSONObject().put("checkbox", JSONObject())))
             .toString().toRequestBody(JSON)
         client.newCall(request("$NOTION_BASE/databases/$DB_CALENDAR", token).patch(body).build()).execute().close()
+    }
+
+    private fun addTimeProperty(token: String) {
+        val body = JSONObject()
+            .put("properties", JSONObject().put(TIME_PROPERTY, JSONObject().put("rich_text", JSONObject())))
+            .toString().toRequestBody(JSON)
+        client.newCall(request("$NOTION_BASE/databases/$DB_CALENDAR", token).patch(body).build()).execute().close()
+    }
+
+    private fun richTextOf(props: JSONObject, name: String): String {
+        val arr = props.optJSONObject(name)?.optJSONArray("rich_text") ?: return ""
+        val sb = StringBuilder()
+        for (i in 0 until arr.length()) sb.append(arr.getJSONObject(i).optString("plain_text", ""))
+        return sb.toString()
+    }
+
+    private fun richTextProperty(text: String?): JSONObject {
+        val arr = JSONArray()
+        if (!text.isNullOrBlank()) arr.put(JSONObject().put("text", JSONObject().put("content", text)))
+        return JSONObject().put("rich_text", arr)
     }
 
     private fun selectName(props: JSONObject, name: String): String =
@@ -214,7 +236,9 @@ object NotionClient {
             val day = dateStart.take(10).split("-").getOrNull(2)?.toIntOrNull() ?: 1
             val type = selectName(props, "Type")
             val repeats = props.optJSONObject(REPEAT_PROPERTY)?.optBoolean("checkbox", false) ?: false
-            if (title.isNotEmpty()) out.add(CalendarEvent(item.optString("id"), title, dateStart.take(10), day, type, repeats))
+            val time = normalizeEventTime(richTextOf(props, TIME_PROPERTY))
+                ?: normalizeEventTime(dateStart.substringAfter('T', "").take(5))
+            if (title.isNotEmpty()) out.add(CalendarEvent(item.optString("id"), title, dateStart.take(10), day, type, repeats, time))
         }
         return out
     }
@@ -296,10 +320,11 @@ object NotionClient {
         createPage(DB_SHOPPING, props, token)
     }
 
-    suspend fun createCalendarEvent(text: String, date: String, type: String?, repeatsYearly: Boolean, token: String): String? = withContext(Dispatchers.IO) {
+    suspend fun createCalendarEvent(text: String, date: String, time: String?, type: String?, repeatsYearly: Boolean, token: String): String? = withContext(Dispatchers.IO) {
         val props = JSONObject()
             .put("Name", titleProperty(text))
             .put("Date", JSONObject().put("date", JSONObject().put("start", date)))
+            .put(TIME_PROPERTY, richTextProperty(time))
             .put(REPEAT_PROPERTY, JSONObject().put("checkbox", repeatsYearly))
         if (!type.isNullOrBlank()) props.put("Type", selectProperty(type))
         createPage(DB_CALENDAR, props, token)
@@ -313,11 +338,12 @@ object NotionClient {
         patchPage(pageId, JSONObject().put("Name", titleProperty(text)).put("Type", selectProperty(type)), token)
     }
 
-    suspend fun updateCalendarEvent(pageId: String, text: String, type: String?, repeatsYearly: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun updateCalendarEvent(pageId: String, text: String, time: String?, type: String?, repeatsYearly: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
         patchPage(
             pageId,
             JSONObject()
                 .put("Name", titleProperty(text))
+                .put(TIME_PROPERTY, richTextProperty(time))
                 .put("Type", selectProperty(type))
                 .put(REPEAT_PROPERTY, JSONObject().put("checkbox", repeatsYearly)),
             token

@@ -306,7 +306,7 @@ class MainActivity : ComponentActivity() {
                 taskWhoOptions = optionsState.value.who,
                 groceryTypeOptions = optionsState.value.groceryTypes,
                 eventTypeOptions = optionsState.value.eventTypes,
-                onSubmitEntry = { text, option, repeat -> submitEntry(text, option, repeat) },
+                onSubmitEntry = { text, option, repeat, time -> submitEntry(text, option, repeat, time) },
                 onCancelEntry = { entryFormState.value = null }
             )
         }
@@ -419,7 +419,7 @@ class MainActivity : ComponentActivity() {
 
     private fun calendarChoiceEvents(): List<CalendarEvent> {
         val date = calendarChoiceDateState.value ?: return emptyList()
-        return eventsListState.filter { it.occursOn(date) && !it.id.startsWith("local_") }
+        return eventsListState.orderedForDay(date).filter { !it.id.startsWith("local_") }
     }
 
     private fun openCalendarChoice(dateStr: String) {
@@ -436,7 +436,7 @@ class MainActivity : ComponentActivity() {
             index == 0 -> startVoice(VoiceInputMode.AddCalendarEvent(date))
             index == 1 -> entryFormState.value = EntryForm(EntryKind.EVENT, dateStr = date)
             else -> events.getOrNull(index - 2)?.let {
-                entryFormState.value = EntryForm(EntryKind.EVENT, it.id, it.title, it.type, date, it.repeatsYearly)
+                entryFormState.value = EntryForm(EntryKind.EVENT, it.id, it.title, it.type, date, it.repeatsYearly, it.time)
             }
         }
     }
@@ -453,10 +453,11 @@ class MainActivity : ComponentActivity() {
         entryFormState.value = EntryForm(EntryKind.GROCERY, item.id, item.text, item.category)
     }
 
-    private fun submitEntry(text: String, option: String, repeat: Boolean) {
+    private fun submitEntry(text: String, option: String, repeat: Boolean, time: String?) {
         val form = entryFormState.value ?: return
         entryFormState.value = null
         val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val eventTime = normalizeEventTime(time)
         if (form.editId == null) {
             val mode = when (form.kind) {
                 EntryKind.TASK -> VoiceInputMode.AddTask
@@ -466,7 +467,7 @@ class MainActivity : ComponentActivity() {
                 EntryKind.SHOW -> VoiceInputMode.AddShow
                 EntryKind.WALLPAPER -> VoiceInputMode.SearchWallpaper
             }
-            addEntry(mode, text, option, repeat)
+            addEntry(mode, text, option, repeat, eventTime)
             return
         }
         when (form.kind) {
@@ -494,8 +495,8 @@ class MainActivity : ComponentActivity() {
             }
             EntryKind.EVENT -> {
                 val idx = eventsListState.indexOfFirst { it.id == form.editId }
-                if (idx >= 0) eventsListState[idx] = eventsListState[idx].copy(title = text, type = option, repeatsYearly = repeat)
-                if (token.isNotEmpty()) lifecycleScope.launch { NotionClient.updateCalendarEvent(form.editId, text, option, repeat, token) }
+                if (idx >= 0) eventsListState[idx] = eventsListState[idx].copy(title = text, type = option, repeatsYearly = repeat, time = eventTime)
+                if (token.isNotEmpty()) lifecycleScope.launch { NotionClient.updateCalendarEvent(form.editId, text, eventTime, option, repeat, token) }
             }
         }
     }
@@ -512,7 +513,7 @@ class MainActivity : ComponentActivity() {
             .apply()
     }
 
-    private fun addEntry(mode: VoiceInputMode, text: String, option: String = "", repeat: Boolean = false) {
+    private fun addEntry(mode: VoiceInputMode, text: String, option: String = "", repeat: Boolean = false, time: String? = null) {
         val token = BuildConfig.PERSONAL_NOTION_TOKEN
         val localId = "local_${System.nanoTime()}"
         when (mode) {
@@ -533,9 +534,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
             is VoiceInputMode.AddCalendarEvent -> {
+                val parsed: Pair<String, String?> = if (time == null) splitSpokenEventTime(text) else (text.trim() to time)
+                val title = parsed.first
+                val eventTime = parsed.second
                 val day = mode.dateStr.split("-").lastOrNull()?.toIntOrNull() ?: 1
-                eventsListState.add(CalendarEvent(localId, text, mode.dateStr, day, option, repeat))
-                persistCreate(token, localId, { NotionClient.createCalendarEvent(text, mode.dateStr, option, repeat, token) }) { newId ->
+                eventsListState.add(CalendarEvent(localId, title, mode.dateStr, day, option, repeat, eventTime))
+                persistCreate(token, localId, { NotionClient.createCalendarEvent(title, mode.dateStr, eventTime, option, repeat, token) }) { newId ->
                     val idx = eventsListState.indexOfFirst { it.id == localId }
                     if (idx >= 0) eventsListState[idx] = eventsListState[idx].copy(id = newId)
                 }
