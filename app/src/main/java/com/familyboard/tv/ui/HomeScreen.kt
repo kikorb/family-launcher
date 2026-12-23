@@ -172,7 +172,7 @@ fun HomeScreen(
     taskWhoOptions: List<String> = emptyList(),
     groceryTypeOptions: List<String> = emptyList(),
     eventTypeOptions: List<String> = emptyList(),
-    onSubmitEntry: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    onSubmitEntry: (String, String, Boolean, String?) -> Unit = { _, _, _, _ -> },
     onCancelEntry: () -> Unit = {}
 ) {
     val primaryTextColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
@@ -218,6 +218,8 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     WeekStrip(weather = weather, events = events, isDarkMode = isDarkMode)
                 }
+
+                NextEventBanner(events = events, isDarkMode = isDarkMode)
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     AmbientClockHero(textColor = primaryTextColor)
@@ -542,7 +544,9 @@ private fun CalendarChoiceOverlay(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     events.forEachIndexed { i, ev ->
                         OverlayButton(
-                            label = "✎ ${ev.title}" + (if (ev.type.isNotBlank()) "  ·  ${ev.type}" else "") + (if (ev.repeatsYearly) "  ↻" else ""),
+                            label = "✎ " + (ev.time?.let { "$it · " } ?: "") + ev.title +
+                                (if (ev.type.isNotBlank()) "  ·  ${ev.type}" else "") +
+                                (if (ev.repeatsYearly) "  ↻" else ""),
                             focused = selectedIndex == i + 2,
                             isDarkMode = isDarkMode,
                             onClick = { onChoose(i + 2) }
@@ -560,12 +564,13 @@ private fun EntryFormOverlay(
     form: EntryForm,
     options: List<String>,
     isDarkMode: Boolean,
-    onSubmit: (String, String, Boolean) -> Unit,
+    onSubmit: (String, String, Boolean, String?) -> Unit,
     onCancel: () -> Unit
 ) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     var text by remember { mutableStateOf(form.initialText) }
+    var timeText by remember { mutableStateOf(form.initialTime ?: "") }
     var repeat by remember { mutableStateOf(form.initialRepeat) }
     var repeatTouched by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(form.initialOption) }
@@ -580,11 +585,14 @@ private fun EntryFormOverlay(
     val addRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val cancelRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val toggleRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val timeRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val stop = androidx.compose.ui.focus.FocusRequester.Cancel
-    val hasToggle = form.kind == EntryKind.EVENT
-    val belowChips = if (hasToggle) toggleRequester else addRequester
+    val isEvent = form.kind == EntryKind.EVENT
     val selectedChip = if (options.isNotEmpty()) chipRequesters[selected] else null
-    val aboveButtons = if (hasToggle) toggleRequester else (selectedChip ?: focusRequester)
+    val belowTitle = if (isEvent) timeRequester else (selectedChip ?: addRequester)
+    val belowChips = if (isEvent) toggleRequester else addRequester
+    val belowTime = selectedChip ?: toggleRequester
+    val aboveButtons = if (isEvent) toggleRequester else (selectedChip ?: focusRequester)
 
     val isEdit = form.editId != null
     val isWatch = form.kind == EntryKind.MOVIE || form.kind == EntryKind.SHOW
@@ -600,7 +608,7 @@ private fun EntryFormOverlay(
 
     fun submit() {
         val value = text.trim()
-        if (value.isNotEmpty()) onSubmit(value, selected, repeat && form.kind == EntryKind.EVENT) else onCancel()
+        if (value.isNotEmpty()) onSubmit(value, selected, repeat && isEvent, timeText) else onCancel()
     }
 
     LaunchedEffect(Unit) {
@@ -638,12 +646,12 @@ private fun EntryFormOverlay(
                 ),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onNext = {
                     keyboard?.hide()
-                    (selectedChip ?: belowChips).requestFocus()
+                    belowTitle.requestFocus()
                 }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusProperties {
-                        down = selectedChip ?: belowChips
+                        down = belowTitle
                         up = stop
                         left = stop
                         right = stop
@@ -669,6 +677,49 @@ private fun EntryFormOverlay(
                 }
             )
 
+            if (isEvent) {
+                Text(text = "Hora (opcional)", fontSize = 13.sp, color = subtextColor, fontWeight = FontWeight.Medium)
+                var timeFocused by remember { mutableStateOf(false) }
+                androidx.compose.foundation.text.BasicTextField(
+                    value = timeText,
+                    onValueChange = { timeText = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = titleColor, fontSize = 18.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(FocusCyan),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Next
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onNext = {
+                        keyboard?.hide()
+                        belowTime.requestFocus()
+                    }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(timeRequester)
+                        .focusProperties {
+                            up = focusRequester
+                            down = belowTime
+                            left = stop
+                            right = stop
+                        }
+                        .onFocusChanged { timeFocused = it.isFocused }
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isDarkMode) Color(0x22FFFFFF) else Color(0x0F000000))
+                        .border(
+                            width = if (timeFocused) 2.5.dp else 1.dp,
+                            color = if (timeFocused) FocusCyan else subtextColor,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        Box {
+                            if (timeText.isEmpty()) Text(text = "HH:MM", fontSize = 18.sp, color = subtextColor)
+                            inner()
+                        }
+                    }
+                )
+            }
+
             if (options.isNotEmpty()) {
                 Text(text = optionLabel, fontSize = 13.sp, color = subtextColor, fontWeight = FontWeight.Medium)
                 FlowRow(
@@ -684,7 +735,7 @@ private fun EntryFormOverlay(
                                 .focusProperties {
                                     left = if (index > 0) chipRequesters.getValue(optionList[index - 1]) else stop
                                     right = if (index < optionList.lastIndex) chipRequesters.getValue(optionList[index + 1]) else stop
-                                    up = focusRequester
+                                    up = if (isEvent) timeRequester else focusRequester
                                     down = belowChips
                                 }
                                 .onFocusChanged { chipFocused = it.isFocused }
@@ -724,7 +775,7 @@ private fun EntryFormOverlay(
                     modifier = Modifier
                         .focusRequester(toggleRequester)
                         .focusProperties {
-                            up = selectedChip ?: focusRequester
+                            up = selectedChip ?: timeRequester
                             down = addRequester
                             left = stop
                             right = stop
@@ -831,7 +882,9 @@ private fun EventChip(event: CalendarEvent, isDarkMode: Boolean, compact: Boolea
             .padding(horizontal = 6.dp, vertical = if (compact) 1.dp else 3.dp)
     ) {
         Text(
-            text = (if (compact) "" else eventEmoji(event.type)) + event.title,
+            text = (if (compact) "" else eventEmoji(event.type)) +
+                (event.time?.let { "$it " } ?: "") +
+                event.title,
             fontSize = if (compact) 9.sp else 10.sp,
             lineHeight = if (compact) 11.sp else 12.sp,
             fontWeight = FontWeight.SemiBold,
@@ -917,7 +970,7 @@ fun WeekStrip(weather: WeatherInfo, events: List<CalendarEvent>, isDarkMode: Boo
                 dayLabel = if (offset == 0) "HOY" else sdfDayName.format(dayCal.time).uppercase().take(3),
                 dayNum = dayCal.get(Calendar.DAY_OF_MONTH),
                 isToday = offset == 0,
-                events = eventsSnapshot.filter { it.occursOn(dateStr) }
+                events = eventsSnapshot.orderedForDay(dateStr)
             )
         }
     }
@@ -1110,6 +1163,49 @@ private fun StaleDataBadge(isDarkMode: Boolean) {
             )
             .padding(horizontal = 10.dp, vertical = 3.dp)
     )
+}
+
+@Composable
+private fun NextEventBanner(events: List<CalendarEvent>, isDarkMode: Boolean) {
+    var now by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            now = Date()
+        }
+    }
+    val dayFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    val today = dayFormat.format(now)
+    val tomorrow = dayFormat.format(Calendar.getInstance().apply { time = now; add(Calendar.DAY_OF_YEAR, 1) }.time)
+    val next = events.nextUpcomingEvent(today, SimpleDateFormat("HH:mm", Locale.getDefault()).format(now))
+        ?: return
+    val accent = eventAccent(next.event.type)
+    val dayLabel = when (next.dateStr) {
+        today -> "Hoy"
+        tomorrow -> "Mañana"
+        else -> formatDateEs(next.dateStr)
+    }
+    val timeLabel = next.event.time?.let { " a las $it" } ?: ""
+    val emoji = eventEmoji(next.event.type).ifBlank { "⏰" }.trim()
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(accent.copy(alpha = if (isDarkMode) 0.45f else 0.30f))
+            .border(1.5.dp, accent, RoundedCornerShape(16.dp))
+            .padding(horizontal = 22.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(text = emoji, fontSize = 20.sp)
+        Text(
+            text = "Próximo: ${next.event.title} · $dayLabel$timeLabel",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (isDarkMode) Color.White else Color(0xFF0F172A),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -1651,7 +1747,7 @@ fun MonthCalendarScreen(
                             continue
                         }
                         val dateStr = "%04d-%02d-%02d".format(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, day)
-                        val dayEvents = events.filter { it.occursOn(dateStr) }
+                        val dayEvents = events.orderedForDay(dateStr)
                         val isFocused = day == focusedDay
                         val isToday = day == todayNum
                         val overflow = dayEvents.size > 4
