@@ -529,13 +529,11 @@ class MainActivity : ComponentActivity() {
 
     private fun editTask(visibleIndex: Int) {
         val item = todosListState.visibleTasks().getOrNull(visibleIndex) ?: return
-        if (item.id.startsWith("local_")) return
         entryFormState.value = EntryForm(EntryKind.TASK, item.id, item.text, item.assignee)
     }
 
     private fun editGrocery(visibleIndex: Int) {
         val item = groceriesListState.visibleGroceries().getOrNull(visibleIndex) ?: return
-        if (item.id.startsWith("local_")) return
         entryFormState.value = EntryForm(EntryKind.GROCERY, item.id, item.text, item.category)
     }
 
@@ -572,12 +570,16 @@ class MainActivity : ComponentActivity() {
             EntryKind.TASK -> {
                 val idx = todosListState.indexOfFirst { it.id == form.editId }
                 if (idx >= 0) todosListState[idx] = todosListState[idx].copy(text = text, assignee = option)
-                if (token.isNotEmpty()) lifecycleScope.launch { NotionClient.updateTask(form.editId, text, option, token) }
+                if (token.isNotEmpty() && !form.editId.startsWith("local_")) {
+                    lifecycleScope.launch { NotionClient.updateTask(form.editId, text, option, token) }
+                }
             }
             EntryKind.GROCERY -> {
                 val idx = groceriesListState.indexOfFirst { it.id == form.editId }
                 if (idx >= 0) groceriesListState[idx] = groceriesListState[idx].copy(text = text, category = option)
-                if (token.isNotEmpty()) lifecycleScope.launch { NotionClient.updateGrocery(form.editId, text, option, token) }
+                if (token.isNotEmpty() && !form.editId.startsWith("local_")) {
+                    lifecycleScope.launch { NotionClient.updateGrocery(form.editId, text, option, token) }
+                }
             }
             EntryKind.EVENT -> {
                 val idx = eventsListState.indexOfFirst { it.id == form.editId }
