@@ -99,6 +99,8 @@ fun HomeScreen(
     events: List<CalendarEvent>,
     todos: List<FamilyTask>,
     groceries: List<GroceryItem>,
+    changeBadge: ChangeBadge? = null,
+    onDismissChangeBadge: () -> Unit = {},
     weather: WeatherInfo,
     staleData: Boolean = false,
     syncing: Boolean = false,
@@ -267,7 +269,10 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    changeBadge?.label()?.let {
+                        ChangesBadge(label = it, isDarkMode = isDarkMode, onDismiss = onDismissChangeBadge)
+                    }
                     CountBubble("📋", todos.count { !it.completed }, isDarkMode)
                     CountBubble("🛒", groceries.count { !it.completed }, isDarkMode)
                 }
@@ -1195,6 +1200,25 @@ private fun StaleDataBadge(isDarkMode: Boolean) {
                 shape = RoundedCornerShape(10.dp)
             )
             .padding(horizontal = 10.dp, vertical = 3.dp)
+    )
+}
+
+@Composable
+private fun ChangesBadge(label: String, isDarkMode: Boolean, onDismiss: () -> Unit) {
+    Text(
+        text = label,
+        color = if (isDarkMode) Color.White else Color(0xFF0F172A),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                color = if (isDarkMode) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+            )
+            .clickable(onClick = onDismiss)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
     )
 }
 
