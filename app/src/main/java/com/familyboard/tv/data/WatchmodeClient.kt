@@ -34,7 +34,7 @@ object WatchmodeClient {
             client.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext null
                 val arr = org.json.JSONArray(resp.body?.string() ?: "[]")
-                (0 until arr.length()).mapNotNull { i ->
+                val sources = (0 until arr.length()).mapNotNull { i ->
                     val s = arr.getJSONObject(i)
                     val name = s.optString("name", "").trim()
                     if (name.isBlank()) return@mapNotNull null
@@ -48,12 +48,31 @@ object WatchmodeClient {
                         price = if (s.isNull("price")) null else s.optDouble("price"),
                         format = s.optString("format", "").takeIf { it.isNotBlank() }
                     )
-                }.distinctBy { it.name.lowercase() + "|" + it.type }
+                }
+                dedupeByService(sources)
             }
         } catch (e: Exception) {
             Log.w(TAG, "sources failed", e)
             null
         }
+    }
+
+    internal fun dedupeByService(sources: List<WatchmodeSource>): List<WatchmodeSource> {
+        val byName = LinkedHashMap<String, WatchmodeSource>()
+        for (s in sources) {
+            val key = s.name.lowercase()
+            val existing = byName[key]
+            if (existing == null || typeRank(s.type) < typeRank(existing.type)) byName[key] = s
+        }
+        return byName.values.toList()
+    }
+
+    internal fun typeRank(type: String): Int = when (type) {
+        "sub", "flatrate" -> 0
+        "free" -> 1
+        "rent" -> 2
+        "buy" -> 3
+        else -> 4
     }
 
     private fun bestLink(s: JSONObject): String {
