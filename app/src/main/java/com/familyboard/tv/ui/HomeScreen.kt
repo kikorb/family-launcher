@@ -101,6 +101,8 @@ fun HomeScreen(
     groceries: List<GroceryItem>,
     weather: WeatherInfo,
     staleData: Boolean = false,
+    syncing: Boolean = false,
+    onSync: () -> Unit = {},
     activeSection: ActiveSection,
     onActiveSectionChange: (ActiveSection) -> Unit,
     centerFocus: CenterFocusArea,
@@ -293,6 +295,8 @@ fun HomeScreen(
                 currentWallpaper = currentWallpaper,
                 wallpapers = wallpapers,
                 wallpapersEditMode = wallpapersEditMode,
+                syncing = syncing,
+                onSync = onSync,
                 onToggleDarkMode = onToggleDarkMode,
                 onWallpaperClick = onWallpaperClick,
                 onToggleWallpapersEdit = onToggleWallpapersEdit,
@@ -1119,6 +1123,8 @@ fun SettingsWallpaperScreen(
     currentWallpaper: String,
     wallpapers: List<WallpaperItem>,
     wallpapersEditMode: Boolean,
+    syncing: Boolean,
+    onSync: () -> Unit,
     onToggleDarkMode: () -> Unit,
     onWallpaperClick: (WallpaperItem) -> Unit,
     onToggleWallpapersEdit: () -> Unit,
@@ -1253,6 +1259,37 @@ fun SettingsWallpaperScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(text = "Ajustes de TV", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
                         Text(text = "WiFi, Pantalla, Sonido y Sistema Android", fontSize = 12.sp, color = subtextColor)
+                    }
+                    Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                val isSyncFocused = focusedIndex == 3
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .scale(if (isSyncFocused) 1.03f else 1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isSyncFocused) Color(0x3338BDF8) else Color(0x12888888))
+                        .border(
+                            width = if (isSyncFocused) 2.5.dp else 1.dp,
+                            color = if (isSyncFocused) FocusCyan else cardBorder,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        .clickable { onSync() }
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(text = if (syncing) "⏳" else "🔄", fontSize = 24.sp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Sincronizar", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                        Text(
+                            text = if (syncing) "Sincronizando…" else "Traer los datos de Notion ahora",
+                            fontSize = 12.sp,
+                            color = subtextColor
+                        )
                     }
                     Text(text = "▶", color = subtextColor, fontSize = 16.sp)
                 }
