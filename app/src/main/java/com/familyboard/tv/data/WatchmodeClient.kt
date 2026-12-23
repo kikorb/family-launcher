@@ -36,7 +36,7 @@ object WatchmodeClient {
                 val arr = org.json.JSONArray(resp.body?.string() ?: "[]")
                 (0 until arr.length()).mapNotNull { i ->
                     val s = arr.getJSONObject(i)
-                    val name = s.optString("name", "")
+                    val name = s.optString("name", "").trim()
                     if (name.isBlank()) return@mapNotNull null
                     val webUrl = s.optString("web_url", "").takeIf { it.isNotBlank() } ?: ""
                     WatchmodeSource(
@@ -48,7 +48,7 @@ object WatchmodeClient {
                         price = if (s.isNull("price")) null else s.optDouble("price"),
                         format = s.optString("format", "").takeIf { it.isNotBlank() }
                     )
-                }
+                }.distinctBy { it.name.lowercase() + "|" + it.type }
             }
         } catch (e: Exception) {
             Log.w(TAG, "sources failed", e)

@@ -354,7 +354,7 @@ class MainActivity : ComponentActivity() {
                 onDiceWatch = {
                     val winner = diceOverlayState.value?.winner
                     diceOverlayState.value = null
-                    if (winner != null) launchStreamingSearch(winner.title)
+                    if (winner != null) openProviders(winner)
                 },
                 onDiceReroll = {
                     val isShow = diceOverlayState.value?.isShow ?: false
@@ -925,12 +925,23 @@ class MainActivity : ComponentActivity() {
         val provider = ui.providers.getOrNull(index)
         closeProviders()
         if (provider == null) {
-            launchStreamingSearch(ui.title)
+            launchWebSearch(ui.title)
             return
         }
         if (provider.deepLink.isNotBlank() && launchDeepLink(provider.deepLink)) return
         val app = findProviderApp(provider.name)
-        if (app != null) launchAppPackage(app.packageName) else launchStreamingSearch(ui.title)
+        if (app != null) launchAppPackage(app.packageName) else launchWebSearch(ui.title)
+    }
+
+    private fun launchWebSearch(title: String) {
+        try {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(title)))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) {
+            launchStreamingSearch(title)
+        }
     }
 
     private fun launchDeepLink(link: String): Boolean {
@@ -1046,7 +1057,7 @@ class MainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                 if (diceIndexState.intValue == 0) {
                     diceOverlayState.value = null
-                    launchStreamingSearch(ui.winner.title)
+                    openProviders(ui.winner)
                 } else {
                     rollDice(ui.isShow)
                 }
