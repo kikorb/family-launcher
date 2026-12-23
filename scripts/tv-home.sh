@@ -28,6 +28,18 @@ detect_home_launcher() {
   return 1
 }
 
+# The built-in Google TV daydream runs on top of any home app, so it competes
+# with our ambient screensaver. Best-effort suppression: the exact setting and
+# component still need confirming against `adb shell dumpsys daydream` once a
+# TV is connected (see README).
+suppress_daydream() {
+  adb_tv shell settings put system daydream_enabled 0 || true
+  adb_tv shell settings put secure daydream_enabled 0 || true
+  adb_tv shell settings put global daydream_enabled 0 || true
+  adb_tv shell settings put system daydream_components "" || true
+  adb_tv shell settings put secure daydream_components "null" || true
+}
+
 case "${1:-}" in
   install)
     adb_tv install -r "$APK"
@@ -39,6 +51,7 @@ case "${1:-}" in
     if [ -z "$HOME_LAUNCHER" ]; then echo "no stock launcher found" >&2; exit 1; fi
     adb_tv shell cmd role add-role-holder android.app.role.HOME "$PKG"
     adb_tv shell pm disable-user --user 0 "$HOME_LAUNCHER"
+    suppress_daydream
     adb_tv shell input keyevent KEYCODE_HOME
     ;;
   recover)
@@ -51,6 +64,7 @@ case "${1:-}" in
     adb_tv shell cmd role get-role-holders android.app.role.HOME
     adb_tv shell pm list packages -d | grep -E "launcher|familyboard" || echo "no launcher packages disabled"
     adb_tv shell dumpsys activity activities | grep ResumedActivity
+    adb_tv shell dumpsys daydream | head -30 || true
     ;;
   *)
     echo "usage: TV_ADB_TARGET=<ip:port> $0 install|enable|recover|status" >&2

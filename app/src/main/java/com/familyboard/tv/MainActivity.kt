@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.RecognizerIntent
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -17,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
 import com.familyboard.tv.data.*
+import com.familyboard.tv.ui.DiceOverlayUi
 import com.familyboard.tv.ui.HomeScreen
 import com.familyboard.tv.ui.SearchUi
 import com.familyboard.tv.ui.WatchActions
@@ -32,6 +34,11 @@ import java.util.Calendar
 private const val MAX_FAVORITES = 5
 private const val WALLPAPER_PAGE_SIZE = 12
 private const val MAX_CUSTOM_WALLPAPERS = 15
+private const val SYNC_THROTTLE_MS = 60_000L
+private const val SYNC_SUCCESS_DELAY_MS = 10 * 60 * 1000L
+private const val SYNC_FAILURE_DELAY_MS = 30 * 1000L
+private const val IDLE_POLL_MS = 15_000L
+private const val SLIDESHOW_INTERVAL_MS = 30_000L
 
 class MainActivity : ComponentActivity() {
 
@@ -56,10 +63,10 @@ class MainActivity : ComponentActivity() {
     private val appsGridIndexState = mutableIntStateOf(0)
     private val monthDayIndexState = mutableIntStateOf(Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
     private val monthOffsetState = mutableIntStateOf(0)
-    private val calendarEditModeState = mutableStateOf(false)
     private val listColumnState = mutableIntStateOf(0)
     private val taskIndexState = mutableIntStateOf(0)
     private val groceryIndexState = mutableIntStateOf(0)
+    private val listActionIndexState = mutableIntStateOf(0)
 
     private val isDarkModeState = mutableStateOf(true)
     private val wallpaperState = mutableStateOf(BUILT_IN_WALLPAPERS.first().assetPath)
@@ -89,28 +96,49 @@ class MainActivity : ComponentActivity() {
     private val voiceListeningState = mutableStateOf(false)
     private val entryFormState = mutableStateOf<EntryForm?>(null)
     private val optionsState = mutableStateOf(NotionOptions())
-    private val tasksEditModeState = mutableStateOf(false)
-    private val groceriesEditModeState = mutableStateOf(false)
-
+    private val staleDataState = mutableStateOf(false)
+    private val changeBadgeState = mutableStateOf<ChangeBadge?>(null)
+    private val seenTaskIds = mutableMapOf<String, Boolean>()
+    private val seenGroceryIds = mutableMapOf<String, Boolean>()
+    private var changeBadgeBaseline = false
+    private val weatherState = mutableStateOf(WeatherInfo(21, "Soleado", "☀️"))
+    private val weatherCityState = mutableStateOf(WeatherCities.default)
+    private val cityPickerOpenState = mutableStateOf(false)
+    private val cityPickerIndexState = mutableIntStateOf(0)
+    private val notionSettingsState = mutableStateOf<NotionSettingsUi?>(null)
+    private val syncingState = mutableStateOf(false)
+    private var syncJob: kotlinx.coroutines.Job? = null
+    private var lastSyncAt = 0L
+    private var lastSyncSucceeded = false
     private val moviesListState = mutableStateListOf<WatchItem>()
     private val showsListState = mutableStateListOf<WatchItem>()
     private val watchColumnState = mutableIntStateOf(0)
     private val movieIndexState = mutableIntStateOf(0)
     private val showIndexState = mutableIntStateOf(0)
-    private val moviesEditModeState = mutableStateOf(false)
-    private val showsEditModeState = mutableStateOf(false)
+    private val watchActionIndexState = mutableIntStateOf(0)
+    private val diceOverlayState = mutableStateOf<DiceOverlayUi?>(null)
+    private val diceIndexState = mutableIntStateOf(0)
+    private var diceJob: kotlinx.coroutines.Job? = null
     private val searchUiState = mutableStateOf<SearchUi?>(null)
     private val searchIndexState = mutableIntStateOf(0)
     private var searchRequest: SearchRequest? = null
     private var searchJob: kotlinx.coroutines.Job? = null
 
+    private val screensaverVisibleState = mutableStateOf(false)
+    private val screensaverIndexState = mutableIntStateOf(0)
+    private var lastInteractionAt = SystemClock.elapsedRealtime()
+
     private data class SearchRequest(val isShow: Boolean, val query: String, val who: String, val editId: String?)
     private val calendarChoiceDateState = mutableStateOf<String?>(null)
     private val calendarChoiceIndexState = mutableIntStateOf(0)
+    private val calendarChoiceActionIndexState = mutableIntStateOf(0)
 
     private lateinit var speechLauncher: ActivityResultLauncher<Intent>
 
     private val prefs by lazy { getSharedPreferences("family_board", Context.MODE_PRIVATE) }
+
+    private fun notionToken(): String =
+        prefs.getString("notion_token", null)?.trim()?.takeIf { it.isNotEmpty() } ?: BuildConfig.PERSONAL_NOTION_TOKEN
 
     private val favoritePackagesState = mutableStateOf<List<String>>(emptyList())
     private val appsEditModeState = mutableStateOf(false)
@@ -128,6 +156,8 @@ class MainActivity : ComponentActivity() {
         wallpaperState.value = WallpaperCatalog.builtIns.first().assetPath
 
         isDarkModeState.value = prefs.getBoolean("dark", true)
+        weatherCityState.value = WeatherCities.resolve(prefs.getString("weather_city", null))
+        NotionClient.dbIds = NotionDbIds.fromPrefs(prefs)
         val savedWallpaper = prefs.getString("wallpaper", null)?.replace("wallpaper_fedora43.png", "wallpaper_fedora43.jpg")
         if (savedWallpaper != null && allWallpapers.any { it.assetPath == savedWallpaper }) {
             wallpaperState.value = savedWallpaper
@@ -158,13 +188,39 @@ class MainActivity : ComponentActivity() {
         refreshInstalledApps()
 
         setContent {
-            var weather by remember { mutableStateOf(WeatherInfo(21, "Soleado", "☀️")) }
+            LaunchedEffect(Unit) {
+                loadNotionCache()
+                syncNow(force = true)
+                while (true) {
+                    syncJob?.join()
+                    delay(if (lastSyncSucceeded) SYNC_SUCCESS_DELAY_MS else SYNC_FAILURE_DELAY_MS)
+                    syncNow(force = true)
+                }
+            }
 
             LaunchedEffect(Unit) {
                 while (true) {
-                    runCatching { weather = WeatherClient.fetchGranadaWeather() }
-                    val synced = BuildConfig.PERSONAL_NOTION_TOKEN.isNotEmpty() && syncNotionData()
-                    delay(if (synced) 10 * 60 * 1000L else 30 * 1000L)
+                    delay(IDLE_POLL_MS)
+                    if (screensaverVisibleState.value) continue
+                    if (ScreensaverIdle.shouldActivate(
+                            idleMs = SystemClock.elapsedRealtime() - lastInteractionAt,
+                            blocked = screensaverBlocked()
+                        )
+                    ) {
+                        val preferred = allWallpapers.indexOfFirst { it.assetPath == wallpaperState.value }
+                        screensaverIndexState.intValue = WallpaperRotation.startIndexFor(allWallpapers.size, preferred)
+                        screensaverVisibleState.value = true
+                    }
+                }
+            }
+
+            LaunchedEffect(screensaverVisibleState.value) {
+                if (!screensaverVisibleState.value) return@LaunchedEffect
+                while (true) {
+                    delay(SLIDESHOW_INTERVAL_MS)
+                    if (!screensaverVisibleState.value) break
+                    screensaverIndexState.intValue =
+                        WallpaperRotation.nextIndex(allWallpapers.size, screensaverIndexState.intValue)
                 }
             }
 
@@ -179,11 +235,21 @@ class MainActivity : ComponentActivity() {
                 events = eventsListState,
                 todos = todosListState,
                 groceries = groceriesListState,
-                weather = weather,
+                changeBadge = changeBadgeState.value,
+                onDismissChangeBadge = { dismissChangeBadge() },
+                weather = weatherState.value,
+                weatherCity = weatherCityState.value.name,
+                cityPickerOpen = cityPickerOpenState.value,
+                cityPickerIndex = cityPickerIndexState.intValue,
+                onCityPick = { index -> WeatherCities.all.getOrNull(index)?.let { setWeatherCity(it) } },
+                onDismissCityPicker = { cityPickerOpenState.value = false },
+                onOpenCityPicker = { openCityPicker() },
+                staleData = staleDataState.value,
+                syncing = syncingState.value,
+                onSync = { syncNow(force = true) },
                 activeSection = activeSectionState.value,
                 onActiveSectionChange = {
                     appsEditModeState.value = false
-                    calendarEditModeState.value = false
                     monthOffsetState.intValue = 0
                     when (it) {
                         ActiveSection.CENTER -> {
@@ -213,8 +279,6 @@ class MainActivity : ComponentActivity() {
                 monthDayFocusedIndex = monthDayIndexState.intValue,
                 monthOffset = monthOffsetState.intValue,
                 onChangeMonth = { changeMonth(it, 1) },
-                calendarEditMode = calendarEditModeState.value,
-                onToggleCalendarEdit = { calendarEditModeState.value = !calendarEditModeState.value },
                 listFocusedColumn = listColumnState.intValue,
                 taskFocusedIndex = taskIndexState.intValue,
                 groceryFocusedIndex = groceryIndexState.intValue,
@@ -244,34 +308,40 @@ class MainActivity : ComponentActivity() {
                 },
                 onStartTextTask = { entryFormState.value = EntryForm(EntryKind.TASK) },
                 onStartTextGrocery = { entryFormState.value = EntryForm(EntryKind.GROCERY) },
-                tasksEditMode = tasksEditModeState.value,
-                groceriesEditMode = groceriesEditModeState.value,
-                onToggleTasksEdit = { tasksEditModeState.value = !tasksEditModeState.value },
-                onToggleGroceriesEdit = { groceriesEditModeState.value = !groceriesEditModeState.value },
-                onEditTask = { editTask(it) },
-                onEditGrocery = { editGrocery(it) },
+                listActionIndex = listActionIndexState.intValue,
+                onActionTask = { rowIndex, actionIndex -> executeTaskAction(rowIndex, actionIndex) },
+                onActionGrocery = { rowIndex, actionIndex -> executeGroceryAction(rowIndex, actionIndex) },
                 watch = WatchState(
                     movies = moviesListState,
                     shows = showsListState,
                     focusedColumn = watchColumnState.intValue,
                     movieIndex = movieIndexState.intValue,
                     showIndex = showIndexState.intValue,
-                    moviesEdit = moviesEditModeState.value,
-                    showsEdit = showsEditModeState.value,
+                    focusedActionIndex = watchActionIndexState.intValue,
                     whoOptions = optionsState.value.watchWho
                 ),
                 watchActions = WatchActions(
-                    onToggleMovie = { toggleWatched(false, it) },
-                    onToggleShow = { toggleWatched(true, it) },
-                    onEditMovie = { editWatch(false, it) },
-                    onEditShow = { editWatch(true, it) },
-                    onToggleMoviesEdit = { moviesEditModeState.value = !moviesEditModeState.value },
-                    onToggleShowsEdit = { showsEditModeState.value = !showsEditModeState.value },
+                    onActionMovie = { rowIndex, actionIndex -> executeWatchAction(false, rowIndex, actionIndex) },
+                    onActionShow = { rowIndex, actionIndex -> executeWatchAction(true, rowIndex, actionIndex) },
+                    onDiceMovie = { rollDice(false) },
+                    onDiceShow = { rollDice(true) },
                     onDictateMovie = { startVoice(VoiceInputMode.AddMovie) },
                     onDictateShow = { startVoice(VoiceInputMode.AddShow) },
                     onTypeMovie = { entryFormState.value = EntryForm(EntryKind.MOVIE) },
                     onTypeShow = { entryFormState.value = EntryForm(EntryKind.SHOW) }
                 ),
+                diceOverlay = diceOverlayState.value,
+                diceIndex = diceIndexState.intValue,
+                onDiceWatch = {
+                    val winner = diceOverlayState.value?.winner
+                    diceOverlayState.value = null
+                    if (winner != null) launchStreamingSearch(winner.title)
+                },
+                onDiceReroll = {
+                    val isShow = diceOverlayState.value?.isShow ?: false
+                    rollDice(isShow)
+                },
+                onDismissDice = { diceOverlayState.value = null },
                 search = searchUiState.value,
                 searchIndex = searchIndexState.intValue,
                 onSearchPick = { pickSearch(it) },
@@ -279,22 +349,33 @@ class MainActivity : ComponentActivity() {
                 onOpenCalendarChoice = { openCalendarChoice(it) },
                 calendarChoiceDate = calendarChoiceDateState.value,
                 calendarChoiceIndex = calendarChoiceIndexState.intValue,
+                calendarChoiceActionIndex = calendarChoiceActionIndexState.intValue,
                 calendarChoiceEvents = calendarChoiceEvents(),
-                onCalendarChoose = { executeCalendarChoice(it) },
+                onCalendarAction = { index, actionIndex -> executeCalendarChoice(index, actionIndex) },
                 onDismissCalendarChoice = { calendarChoiceDateState.value = null },
                 entryForm = entryFormState.value,
                 taskWhoOptions = optionsState.value.who,
                 groceryTypeOptions = optionsState.value.groceryTypes,
                 eventTypeOptions = optionsState.value.eventTypes,
-                onSubmitEntry = { text, option, repeat -> submitEntry(text, option, repeat) },
-                onCancelEntry = { entryFormState.value = null }
+                onSubmitEntry = { text, option, repeat, time -> submitEntry(text, option, repeat, time) },
+                onCancelEntry = { entryFormState.value = null },
+                notionSettings = notionSettingsState.value,
+                onOpenNotionSettings = { openNotionSettings() },
+                onSubmitNotionSettings = { ids, token -> saveNotionSettings(ids, token) },
+                onCancelNotionSettings = { notionSettingsState.value = null },
+                screensaverActive = screensaverVisibleState.value,
+                screensaverWallpapers = allWallpapers,
+                screensaverIndex = screensaverIndexState.intValue
             )
         }
     }
 
     override fun onResume() {
         super.onResume()
+        lastInteractionAt = SystemClock.elapsedRealtime()
+        screensaverVisibleState.value = false
         refreshInstalledApps()
+        syncNow()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -338,14 +419,10 @@ class MainActivity : ComponentActivity() {
     private fun resetToHome() {
         closeSearch()
         closeWallpaperSearch()
+        diceOverlayState.value = null
         wallpapersEditModeState.value = false
-        calendarEditModeState.value = false
-        moviesEditModeState.value = false
-        showsEditModeState.value = false
         monthOffsetState.intValue = 0
         appsEditModeState.value = false
-        tasksEditModeState.value = false
-        groceriesEditModeState.value = false
         entryFormState.value = null
         calendarChoiceDateState.value = null
         voiceInputModeState.value = VoiceInputMode.None
@@ -401,26 +478,53 @@ class MainActivity : ComponentActivity() {
 
     private fun calendarChoiceEvents(): List<CalendarEvent> {
         val date = calendarChoiceDateState.value ?: return emptyList()
-        return eventsListState.filter { it.occursOn(date) && !it.id.startsWith("local_") }
+        return eventsListState.orderedForDay(date)
     }
 
     private fun openCalendarChoice(dateStr: String) {
-        if (calendarEditModeState.value && eventsListState.none { it.occursOn(dateStr) && !it.id.startsWith("local_") }) return
-        calendarChoiceIndexState.intValue = if (calendarEditModeState.value) 2 else 0
+        val hasEvents = eventsListState.any { it.occursOn(dateStr) }
+        calendarChoiceIndexState.intValue = if (hasEvents) 0 else -2
+        calendarChoiceActionIndexState.intValue = 0
         calendarChoiceDateState.value = dateStr
     }
 
-    private fun executeCalendarChoice(index: Int) {
+    private fun executeCalendarChoice(index: Int, actionIndex: Int) {
         val date = calendarChoiceDateState.value ?: return
-        val events = calendarChoiceEvents()
-        calendarChoiceDateState.value = null
         when {
-            index == 0 -> startVoice(VoiceInputMode.AddCalendarEvent(date))
-            index == 1 -> entryFormState.value = EntryForm(EntryKind.EVENT, dateStr = date)
-            else -> events.getOrNull(index - 2)?.let {
-                entryFormState.value = EntryForm(EntryKind.EVENT, it.id, it.title, it.type, date, it.repeatsYearly)
+            index == -2 -> {
+                calendarChoiceDateState.value = null
+                startVoice(VoiceInputMode.AddCalendarEvent(date))
+            }
+            index == -1 -> {
+                calendarChoiceDateState.value = null
+                entryFormState.value = EntryForm(EntryKind.EVENT, dateStr = date)
+            }
+            else -> {
+                val event = calendarChoiceEvents().getOrNull(index) ?: return
+                when (actionIndex) {
+                    0 -> {
+                        calendarChoiceDateState.value = null
+                        entryFormState.value = EntryForm(
+                            EntryKind.EVENT, event.id, event.title, event.type, date, event.repeatsYearly, event.time
+                        )
+                    }
+                    1 -> deleteCalendarEvent(event)
+                }
             }
         }
+    }
+
+    private fun deleteCalendarEvent(event: CalendarEvent) {
+        eventsListState.removeAll { it.id == event.id }
+        val token = notionToken()
+        if (token.isNotEmpty() && !event.id.startsWith("local_")) {
+            lifecycleScope.launch { NotionClient.archivePage(event.id, token) }
+        }
+        val remaining = calendarChoiceEvents().size
+        if (calendarChoiceIndexState.intValue > remaining - 1) {
+            calendarChoiceIndexState.intValue = (remaining - 1).coerceAtLeast(-1)
+        }
+        calendarChoiceActionIndexState.intValue = 0
     }
 
     private fun editTask(visibleIndex: Int) {
@@ -435,10 +539,11 @@ class MainActivity : ComponentActivity() {
         entryFormState.value = EntryForm(EntryKind.GROCERY, item.id, item.text, item.category)
     }
 
-    private fun submitEntry(text: String, option: String, repeat: Boolean) {
+    private fun submitEntry(text: String, option: String, repeat: Boolean, time: String?) {
         val form = entryFormState.value ?: return
         entryFormState.value = null
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
+        val eventTime = normalizeEventTime(time)
         if (form.editId == null) {
             val mode = when (form.kind) {
                 EntryKind.TASK -> VoiceInputMode.AddTask
@@ -448,7 +553,7 @@ class MainActivity : ComponentActivity() {
                 EntryKind.SHOW -> VoiceInputMode.AddShow
                 EntryKind.WALLPAPER -> VoiceInputMode.SearchWallpaper
             }
-            addEntry(mode, text, option, repeat)
+            addEntry(mode, text, option, repeat, eventTime)
             return
         }
         when (form.kind) {
@@ -476,8 +581,10 @@ class MainActivity : ComponentActivity() {
             }
             EntryKind.EVENT -> {
                 val idx = eventsListState.indexOfFirst { it.id == form.editId }
-                if (idx >= 0) eventsListState[idx] = eventsListState[idx].copy(title = text, type = option, repeatsYearly = repeat)
-                if (token.isNotEmpty()) lifecycleScope.launch { NotionClient.updateCalendarEvent(form.editId, text, option, repeat, token) }
+                if (idx >= 0) eventsListState[idx] = eventsListState[idx].copy(title = text, type = option, repeatsYearly = repeat, time = eventTime)
+                if (token.isNotEmpty() && !form.editId.startsWith("local_")) {
+                    lifecycleScope.launch { NotionClient.updateCalendarEvent(form.editId, text, eventTime, option, repeat, token) }
+                }
             }
         }
     }
@@ -494,8 +601,8 @@ class MainActivity : ComponentActivity() {
             .apply()
     }
 
-    private fun addEntry(mode: VoiceInputMode, text: String, option: String = "", repeat: Boolean = false) {
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+    private fun addEntry(mode: VoiceInputMode, text: String, option: String = "", repeat: Boolean = false, time: String? = null) {
+        val token = notionToken()
         val localId = "local_${System.nanoTime()}"
         when (mode) {
             is VoiceInputMode.AddTask -> {
@@ -503,7 +610,10 @@ class MainActivity : ComponentActivity() {
                 taskIndexState.intValue = 0
                 persistCreate(token, localId, { NotionClient.createTask(text, option, token) }) { newId ->
                     val idx = todosListState.indexOfFirst { it.id == localId }
-                    if (idx >= 0) todosListState[idx] = todosListState[idx].copy(id = newId)
+                    if (idx >= 0) {
+                        todosListState[idx] = todosListState[idx].copy(id = newId)
+                        seenTaskIds[newId] = todosListState[idx].completed
+                    }
                 }
             }
             is VoiceInputMode.AddGrocery -> {
@@ -511,13 +621,19 @@ class MainActivity : ComponentActivity() {
                 groceryIndexState.intValue = 0
                 persistCreate(token, localId, { NotionClient.createGrocery(text, option, token) }) { newId ->
                     val idx = groceriesListState.indexOfFirst { it.id == localId }
-                    if (idx >= 0) groceriesListState[idx] = groceriesListState[idx].copy(id = newId)
+                    if (idx >= 0) {
+                        groceriesListState[idx] = groceriesListState[idx].copy(id = newId)
+                        seenGroceryIds[newId] = groceriesListState[idx].completed
+                    }
                 }
             }
             is VoiceInputMode.AddCalendarEvent -> {
+                val parsed: Pair<String, String?> = if (time == null) splitSpokenEventTime(text) else (text.trim() to time)
+                val title = parsed.first
+                val eventTime = parsed.second
                 val day = mode.dateStr.split("-").lastOrNull()?.toIntOrNull() ?: 1
-                eventsListState.add(CalendarEvent(localId, text, mode.dateStr, day, option, repeat))
-                persistCreate(token, localId, { NotionClient.createCalendarEvent(text, mode.dateStr, option, repeat, token) }) { newId ->
+                eventsListState.add(CalendarEvent(localId, title, mode.dateStr, day, option, repeat, eventTime))
+                persistCreate(token, localId, { NotionClient.createCalendarEvent(title, mode.dateStr, eventTime, option, repeat, token) }) { newId ->
                     val idx = eventsListState.indexOfFirst { it.id == localId }
                     if (idx >= 0) eventsListState[idx] = eventsListState[idx].copy(id = newId)
                 }
@@ -713,9 +829,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveWatch(request: SearchRequest, picked: TmdbResult) {
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         val list = if (request.isShow) showsListState else moviesListState
-        val dbId = if (request.isShow) NotionClient.DB_SHOWS else NotionClient.DB_MOVIES
+        val dbId = if (request.isShow) NotionClient.dbIds.shows else NotionClient.dbIds.movies
         val who = request.who.ifEmpty { null }
         val tmdbId = picked.id.takeIf { it != 0L }
         if (request.editId == null) {
@@ -740,7 +856,7 @@ class MainActivity : ComponentActivity() {
         if (idx < 0) return
         val next = !item.watched
         list[idx] = item.copy(watched = next, watchedAt = if (next) System.currentTimeMillis() else null)
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         if (token.isNotEmpty() && !item.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.updateWatched(item.id, next, token) }
         }
@@ -754,12 +870,141 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openWatch() {
-        moviesEditModeState.value = false
-        showsEditModeState.value = false
         watchColumnState.intValue = 0
         movieIndexState.intValue = if (moviesListState.visibleWatch().isEmpty()) -1 else 0
         showIndexState.intValue = if (showsListState.visibleWatch().isEmpty()) -1 else 0
+        watchActionIndexState.intValue = 0
         activeSectionState.value = ActiveSection.WATCH
+    }
+
+    private fun executeWatchAction(isShow: Boolean, rowIndex: Int, actionIndex: Int) {
+        when (actionIndex) {
+            0 -> playWatch(isShow, rowIndex)
+            1 -> toggleWatched(isShow, rowIndex)
+            2 -> editWatch(isShow, rowIndex)
+            3 -> deleteWatch(isShow, rowIndex)
+        }
+    }
+
+    private fun executeTaskAction(rowIndex: Int, actionIndex: Int) {
+        when (actionIndex) {
+            0 -> toggleTask(rowIndex)
+            1 -> editTask(rowIndex)
+            2 -> deleteTask(rowIndex)
+        }
+    }
+
+    private fun executeGroceryAction(rowIndex: Int, actionIndex: Int) {
+        when (actionIndex) {
+            0 -> toggleGrocery(rowIndex)
+            1 -> editGrocery(rowIndex)
+            2 -> deleteGrocery(rowIndex)
+        }
+    }
+
+    private fun playWatch(isShow: Boolean, visibleIndex: Int) {
+        val list = if (isShow) showsListState else moviesListState
+        val item = list.visibleWatch().getOrNull(visibleIndex) ?: return
+        launchStreamingSearch(item.title)
+    }
+
+    private fun launchStreamingSearch(title: String) {
+        try {
+            val intent = Intent(Intent.ACTION_SEARCH).apply {
+                setPackage("com.google.android.katniss")
+                putExtra(android.app.SearchManager.QUERY, title)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            try {
+                val genericIntent = Intent(Intent.ACTION_SEARCH).apply {
+                    putExtra(android.app.SearchManager.QUERY, title)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(genericIntent)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun deleteWatch(isShow: Boolean, visibleIndex: Int) {
+        val list = if (isShow) showsListState else moviesListState
+        val item = list.visibleWatch().getOrNull(visibleIndex) ?: return
+        list.removeAll { it.id == item.id }
+        val token = notionToken()
+        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
+            lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
+        }
+    }
+
+    private fun deleteTask(visibleIndex: Int) {
+        val item = todosListState.visibleTasks().getOrNull(visibleIndex) ?: return
+        todosListState.removeAll { it.id == item.id }
+        val token = notionToken()
+        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
+            lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
+        }
+    }
+
+    private fun deleteGrocery(visibleIndex: Int) {
+        val item = groceriesListState.visibleGroceries().getOrNull(visibleIndex) ?: return
+        groceriesListState.removeAll { it.id == item.id }
+        val token = notionToken()
+        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
+            lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
+        }
+    }
+
+    private fun rollDice(isShow: Boolean) {
+        val list = if (isShow) showsListState else moviesListState
+        val visible = list.visibleWatch()
+        val unwatched = visible.filter { !it.watched }
+        val candidates = if (unwatched.isNotEmpty()) unwatched else visible
+        if (candidates.isEmpty()) return
+
+        diceIndexState.intValue = 0
+        diceJob?.cancel()
+        diceJob = lifecycleScope.launch {
+            diceOverlayState.value = DiceOverlayUi(
+                winner = candidates.first(),
+                isShow = isShow,
+                isRolling = true,
+                candidateTitle = candidates.first().title
+            )
+            for (i in 0 until 14) {
+                val pick = candidates.random()
+                diceOverlayState.value = diceOverlayState.value?.copy(candidateTitle = pick.title)
+                delay(90L)
+            }
+            val winner = candidates.random()
+            diceOverlayState.value = DiceOverlayUi(
+                winner = winner,
+                isShow = isShow,
+                isRolling = false,
+                candidateTitle = winner.title
+            )
+        }
+    }
+
+    private fun handleDiceKey(keyCode: Int): Boolean {
+        val ui = diceOverlayState.value ?: return false
+        if (ui.isRolling) return true
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> diceIndexState.intValue = 0
+            KeyEvent.KEYCODE_DPAD_RIGHT -> diceIndexState.intValue = 1
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (diceIndexState.intValue == 0) {
+                    diceOverlayState.value = null
+                    launchStreamingSearch(ui.winner.title)
+                } else {
+                    rollDice(ui.isShow)
+                }
+            }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                diceOverlayState.value = null
+            }
+        }
+        return true
     }
 
     private fun persistCreate(token: String, localId: String, create: suspend () -> String?, onCreated: (String) -> Unit) {
@@ -776,7 +1021,8 @@ class MainActivity : ComponentActivity() {
         if (idx < 0) return
         val next = !item.completed
         todosListState[idx] = item.copy(completed = next, completedAt = if (next) System.currentTimeMillis() else null)
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        seenTaskIds[item.id] = next
+        val token = notionToken()
         if (token.isNotEmpty() && !item.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.updateTaskStatus(item.id, next, token) }
         }
@@ -788,24 +1034,109 @@ class MainActivity : ComponentActivity() {
         if (idx < 0) return
         val next = !item.completed
         groceriesListState[idx] = item.copy(completed = next, completedAt = if (next) System.currentTimeMillis() else null)
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        seenGroceryIds[item.id] = next
+        val token = notionToken()
         if (token.isNotEmpty() && !item.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.updateGroceryStatus(item.id, next, token) }
         }
     }
 
+    private suspend fun loadNotionCache() {
+        restoreChangeBadge()
+        val cache = NotionCache.load(this) ?: return
+        eventsListState.addAll(cache.events)
+        todosListState.addAll(cache.todos)
+        groceriesListState.addAll(cache.groceries)
+        moviesListState.addAll(cache.movies)
+        showsListState.addAll(cache.shows)
+        seenTaskIds.putAll(cache.todos.associate { it.id to it.completed })
+        seenGroceryIds.putAll(cache.groceries.associate { it.id to it.completed })
+        staleDataState.value = true
+    }
+
+    private fun restoreChangeBadge() {
+        changeBadgeState.value = ChangeBadge.decode(prefs.getString("change_badge", null))?.takeIf { !it.isEmpty }
+    }
+
+    private fun accumulateChangeBadge(delta: ChangeBadge) {
+        val badge = (changeBadgeState.value ?: ChangeBadge()) + delta
+        changeBadgeState.value = badge
+        prefs.edit().putString("change_badge", ChangeBadge.encode(badge)).apply()
+    }
+
+    private fun dismissChangeBadge() {
+        changeBadgeState.value = null
+        prefs.edit().putString("change_badge", ChangeBadge.encode(ChangeBadge())).apply()
+    }
+
+    private fun setWeatherCity(city: WeatherCity) {
+        weatherCityState.value = city
+        prefs.edit().putString("weather_city", city.name).apply()
+        cityPickerOpenState.value = false
+        lifecycleScope.launch {
+            runCatching { weatherState.value = WeatherClient.fetchWeather(city) }
+        }
+    }
+
+    private fun syncNow(force: Boolean = false) {
+        if (notionToken().isEmpty()) return
+        if (syncJob?.isActive == true) return
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastSyncAt < SYNC_THROTTLE_MS) return
+        syncingState.value = true
+        syncJob = lifecycleScope.launch {
+            lastSyncAt = now
+            runCatching { weatherState.value = WeatherClient.fetchWeather(weatherCityState.value) }
+            lastSyncSucceeded = runCatching { syncNotionData() }.getOrDefault(false)
+            syncingState.value = false
+        }
+    }
+
     private suspend fun syncNotionData(): Boolean {
-        val data = NotionClient.fetchAllFamilyData(BuildConfig.PERSONAL_NOTION_TOKEN)
+        val data = NotionClient.fetchAllFamilyData(notionToken())
         data.events?.let { replaceKeepingLocal(eventsListState, it) { e -> e.id } }
-        data.todos?.let { replaceKeepingLocal(todosListState, it) { t -> t.id } }
-        data.groceries?.let { replaceKeepingLocal(groceriesListState, it) { g -> g.id } }
+        data.todos?.let { fresh ->
+            replaceKeepingLocal(todosListState, fresh) { t -> t.id }
+            val delta = diffSync(seenTaskIds, fresh, FamilyTask::id, FamilyTask::completed)
+            seenTaskIds.clear()
+            seenTaskIds.putAll(fresh.associate { it.id to it.completed })
+            if (changeBadgeBaseline) {
+                accumulateChangeBadge(ChangeBadge(newTasks = delta.newItems, doneTasks = delta.newlyDone))
+            }
+        }
+        data.groceries?.let { fresh ->
+            replaceKeepingLocal(groceriesListState, fresh) { g -> g.id }
+            val delta = diffSync(seenGroceryIds, fresh, GroceryItem::id, GroceryItem::completed)
+            seenGroceryIds.clear()
+            seenGroceryIds.putAll(fresh.associate { it.id to it.completed })
+            if (changeBadgeBaseline) {
+                accumulateChangeBadge(ChangeBadge(newGroceries = delta.newItems, doneGroceries = delta.newlyDone))
+            }
+        }
         data.movies?.let { replaceKeepingLocal(moviesListState, it) { m -> m.id } }
         data.shows?.let { replaceKeepingLocal(showsListState, it) { m -> m.id } }
         data.options?.let {
             optionsState.value = it
             saveOptions(it)
         }
-        return data.events != null && data.todos != null && data.groceries != null && data.options != null && data.movies != null && data.shows != null
+        val synced = data.events != null && data.todos != null && data.groceries != null && data.options != null && data.movies != null && data.shows != null
+        if (synced) {
+            staleDataState.value = false
+            changeBadgeBaseline = true
+            NotionCache.save(
+                this,
+                FamilyDataCache(
+                    events = data.events.orEmpty(),
+                    todos = data.todos.orEmpty(),
+                    groceries = data.groceries.orEmpty(),
+                    movies = data.movies.orEmpty(),
+                    shows = data.shows.orEmpty()
+                )
+            )
+        } else {
+            staleDataState.value = true
+        }
+        return synced
     }
 
     private fun <T> replaceKeepingLocal(target: MutableList<T>, fresh: List<T>, idOf: (T) -> String) {
@@ -822,28 +1153,22 @@ class MainActivity : ComponentActivity() {
 
     private fun handleBack() {
         when {
+            diceOverlayState.value != null -> diceOverlayState.value = null
             wallpaperSearchState.value != null -> closeWallpaperSearch()
             searchUiState.value != null -> closeSearch()
             entryFormState.value != null -> entryFormState.value = null
+            notionSettingsState.value != null -> notionSettingsState.value = null
+            cityPickerOpenState.value -> cityPickerOpenState.value = false
             calendarChoiceDateState.value != null -> calendarChoiceDateState.value = null
             voiceListeningState.value -> {
                 voiceListeningState.value = false
                 voiceInputModeState.value = VoiceInputMode.None
             }
             appsEditModeState.value -> appsEditModeState.value = false
-            calendarEditModeState.value -> calendarEditModeState.value = false
             activeSectionState.value == ActiveSection.SETTINGS && wallpapersEditModeState.value -> wallpapersEditModeState.value = false
             activeSectionState.value == ActiveSection.SETTINGS -> {
                 activeSectionState.value = ActiveSection.APPS
                 appsGridIndexState.intValue = -2
-            }
-            activeSectionState.value == ActiveSection.WATCH && (moviesEditModeState.value || showsEditModeState.value) -> {
-                moviesEditModeState.value = false
-                showsEditModeState.value = false
-            }
-            activeSectionState.value == ActiveSection.LISTS && (tasksEditModeState.value || groceriesEditModeState.value) -> {
-                tasksEditModeState.value = false
-                groceriesEditModeState.value = false
             }
             activeSectionState.value != ActiveSection.CENTER -> {
                 activeSectionState.value = ActiveSection.CENTER
@@ -852,12 +1177,35 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun screensaverBlocked(): Boolean =
+        entryFormState.value != null ||
+            notionSettingsState.value != null ||
+            cityPickerOpenState.value ||
+            wallpaperSearchState.value != null ||
+            searchUiState.value != null ||
+            diceOverlayState.value != null ||
+            calendarChoiceDateState.value != null ||
+            voiceListeningState.value ||
+            voiceInputModeState.value != VoiceInputMode.None ||
+            wallpapersEditModeState.value ||
+            syncingState.value
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        lastInteractionAt = SystemClock.elapsedRealtime()
+        if (screensaverVisibleState.value) {
+            if (event.action == KeyEvent.ACTION_DOWN) screensaverVisibleState.value = false
+            return true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == KeyEvent.ACTION_DOWN) handleBack()
             return true
         }
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+
+        if (diceOverlayState.value != null) {
+            handleDiceKey(event.keyCode)
+            return true
+        }
 
         if (wallpaperSearchState.value != null) {
             handleWallpaperKey(event.keyCode)
@@ -871,22 +1219,15 @@ class MainActivity : ComponentActivity() {
 
         if (entryFormState.value != null) return super.dispatchKeyEvent(event)
 
+        if (notionSettingsState.value != null) return super.dispatchKeyEvent(event)
+
+        if (cityPickerOpenState.value) {
+            handleCityPickerKey(event.keyCode)
+            return true
+        }
+
         if (calendarChoiceDateState.value != null) {
-            val lastIndex = 1 + calendarChoiceEvents().size
-            val idx = calendarChoiceIndexState.intValue
-            if (calendarEditModeState.value) {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP -> if (idx > 2) calendarChoiceIndexState.intValue = idx - 1
-                    KeyEvent.KEYCODE_DPAD_DOWN -> if (idx < lastIndex) calendarChoiceIndexState.intValue = idx + 1
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> executeCalendarChoice(idx)
-                }
-            } else {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> calendarChoiceIndexState.intValue = 0
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> calendarChoiceIndexState.intValue = 1
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> executeCalendarChoice(idx)
-                }
-            }
+            handleCalendarChoiceKey(event.keyCode)
             return true
         }
 
@@ -964,29 +1305,29 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLists() {
-        tasksEditModeState.value = false
-        groceriesEditModeState.value = false
+        dismissChangeBadge()
         activeSectionState.value = ActiveSection.LISTS
         listColumnState.intValue = 0
         taskIndexState.intValue = if (todosListState.visibleTasks().isEmpty()) -1 else 0
         groceryIndexState.intValue = if (groceriesListState.visibleGroceries().isEmpty()) -1 else 0
+        listActionIndexState.intValue = 0
     }
 
     private fun handleSettingsKey(keyCode: Int): Boolean {
         val items = allWallpapers
         val lastWallpaper = 10 + items.size - 1
         val idx = settingsIndexState.intValue
-        val inThemeCard = idx in 0..2
+        val inThemeCard = idx in 0..5
         val inChips = idx in 7..9
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> settingsIndexState.intValue = when {
-                inThemeCard -> if (idx > 0) idx - 1 else 2
+                inThemeCard -> if (idx > 0) idx - 1 else 5
                 inChips -> idx
                 idx == 10 -> 8
                 else -> idx - 1
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> settingsIndexState.intValue = when {
-                inThemeCard -> if (idx < 2) idx + 1 else 0
+                inThemeCard -> if (idx < 5) idx + 1 else 0
                 inChips -> 10
                 idx < lastWallpaper -> idx + 1
                 else -> idx
@@ -1004,11 +1345,47 @@ class MainActivity : ComponentActivity() {
                 0 -> setDarkMode(true)
                 1 -> setDarkMode(false)
                 2 -> launchAppPackage("com.android.tv.settings")
+                3 -> syncNow(force = true)
+                4 -> openCityPicker()
+                5 -> openNotionSettings()
                 7 -> wallpapersEditModeState.value = !wallpapersEditModeState.value
                 8 -> entryFormState.value = EntryForm(EntryKind.WALLPAPER)
                 9 -> startVoice(VoiceInputMode.SearchWallpaper)
                 else -> items.getOrNull(idx - 10)?.let { onWallpaperClicked(it) }
             }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun openCityPicker() {
+        cityPickerIndexState.intValue = WeatherCities.all.indexOf(weatherCityState.value).coerceAtLeast(0)
+        cityPickerOpenState.value = true
+    }
+
+    private fun openNotionSettings() {
+        notionSettingsState.value = NotionSettingsUi(NotionClient.dbIds, notionToken())
+    }
+
+    private fun saveNotionSettings(ids: NotionDbIds, token: String) {
+        NotionClient.dbIds = ids
+        ids.saveTo(prefs)
+        prefs.edit().putString("notion_token", token.trim()).apply()
+        notionSettingsState.value = null
+        changeBadgeBaseline = false
+        syncJob?.cancel()
+        syncNow(force = true)
+    }
+
+    private fun handleCityPickerKey(keyCode: Int): Boolean {
+        val cities = WeatherCities.all
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP ->
+                cityPickerIndexState.intValue = (cityPickerIndexState.intValue - 1 + cities.size) % cities.size
+            KeyEvent.KEYCODE_DPAD_DOWN ->
+                cityPickerIndexState.intValue = (cityPickerIndexState.intValue + 1) % cities.size
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER ->
+                cities.getOrNull(cityPickerIndexState.intValue)?.let { setWeatherCity(it) }
             else -> return false
         }
         return true
@@ -1059,6 +1436,43 @@ class MainActivity : ComponentActivity() {
         if (focusDay == Int.MAX_VALUE) monthDayIndexState.intValue = daysInMonth
     }
 
+    private fun handleCalendarChoiceKey(keyCode: Int): Boolean {
+        val events = calendarChoiceEvents()
+        val idx = calendarChoiceIndexState.intValue
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> when {
+                idx < 0 -> if (idx == -1) calendarChoiceIndexState.intValue = -2
+                calendarChoiceActionIndexState.intValue > 0 -> calendarChoiceActionIndexState.intValue--
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> when {
+                idx < 0 -> if (idx == -2) calendarChoiceIndexState.intValue = -1
+                calendarChoiceActionIndexState.intValue < 1 -> calendarChoiceActionIndexState.intValue++
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> when {
+                idx > 0 -> {
+                    calendarChoiceIndexState.intValue--
+                    calendarChoiceActionIndexState.intValue = 0
+                }
+                idx == 0 -> calendarChoiceIndexState.intValue = -1
+                idx == -1 -> calendarChoiceIndexState.intValue = -2
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> when {
+                idx == -2 -> calendarChoiceIndexState.intValue = -1
+                idx == -1 -> if (events.isNotEmpty()) {
+                    calendarChoiceIndexState.intValue = 0
+                    calendarChoiceActionIndexState.intValue = 0
+                }
+                idx < events.size - 1 -> {
+                    calendarChoiceIndexState.intValue++
+                    calendarChoiceActionIndexState.intValue = 0
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER ->
+                executeCalendarChoice(idx, calendarChoiceActionIndexState.intValue)
+        }
+        return true
+    }
+
     private fun handleMonthKey(keyCode: Int): Boolean {
         val cal = displayedMonth()
         val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
@@ -1068,13 +1482,11 @@ class MainActivity : ComponentActivity() {
                 day > 1 -> monthDayIndexState.intValue--
                 day == 1 -> changeMonth(-1, Int.MAX_VALUE)
                 day == -1 -> monthDayIndexState.intValue = 0
-                day == -2 -> monthDayIndexState.intValue = -1
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> when {
                 day in 1 until daysInMonth -> monthDayIndexState.intValue++
                 day == daysInMonth -> changeMonth(1, 1)
                 day == 0 -> monthDayIndexState.intValue = -1
-                day == -1 -> monthDayIndexState.intValue = -2
             }
             KeyEvent.KEYCODE_DPAD_UP -> when {
                 day > 7 -> monthDayIndexState.intValue -= 7
@@ -1085,7 +1497,6 @@ class MainActivity : ComponentActivity() {
                 day + 7 <= daysInMonth -> monthDayIndexState.intValue += 7
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> when {
-                day == -2 -> calendarEditModeState.value = !calendarEditModeState.value
                 day == 0 -> changeMonth(-1, 0)
                 day == -1 -> changeMonth(1, -1)
                 else -> openCalendarChoice("%04d-%02d-%02d".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, day))
@@ -1099,70 +1510,130 @@ class MainActivity : ComponentActivity() {
         keyCode = keyCode,
         columnState = listColumnState,
         indexStates = listOf(taskIndexState, groceryIndexState),
+        actionIndexState = listActionIndexState,
+        numActions = 3,
+        hasDice = false,
         sizes = intArrayOf(todosListState.visibleTasks().size, groceriesListState.visibleGroceries().size),
-        editStates = listOf(tasksEditModeState, groceriesEditModeState),
-        onType = { col -> entryFormState.value = EntryForm(if (col == 0) EntryKind.TASK else EntryKind.GROCERY) },
-        onDictate = { col -> startVoice(if (col == 0) VoiceInputMode.AddTask else VoiceInputMode.AddGrocery) },
-        onEdit = { col, idx -> if (col == 0) editTask(idx) else editGrocery(idx) },
-        onToggle = { col, idx -> if (col == 0) toggleTask(idx) else toggleGrocery(idx) }
+        onHeaderAction = { col, actionCode ->
+            when (actionCode) {
+                -2 -> entryFormState.value = EntryForm(if (col == 0) EntryKind.TASK else EntryKind.GROCERY)
+                -1 -> startVoice(if (col == 0) VoiceInputMode.AddTask else VoiceInputMode.AddGrocery)
+            }
+        },
+        onRowAction = { col, rowIndex, actionIndex ->
+            if (col == 0) executeTaskAction(rowIndex, actionIndex)
+            else executeGroceryAction(rowIndex, actionIndex)
+        }
     )
 
     private fun handleWatchKey(keyCode: Int): Boolean = handleColumnsKey(
         keyCode = keyCode,
         columnState = watchColumnState,
         indexStates = listOf(movieIndexState, showIndexState),
+        actionIndexState = watchActionIndexState,
+        numActions = 4,
+        hasDice = true,
         sizes = intArrayOf(moviesListState.visibleWatch().size, showsListState.visibleWatch().size),
-        editStates = listOf(moviesEditModeState, showsEditModeState),
-        onType = { col -> entryFormState.value = EntryForm(if (col == 0) EntryKind.MOVIE else EntryKind.SHOW) },
-        onDictate = { col -> startVoice(if (col == 0) VoiceInputMode.AddMovie else VoiceInputMode.AddShow) },
-        onEdit = { col, idx -> editWatch(col == 1, idx) },
-        onToggle = { col, idx -> toggleWatched(col == 1, idx) }
+        onHeaderAction = { col, actionCode ->
+            when (actionCode) {
+                -3 -> rollDice(col == 1)
+                -2 -> entryFormState.value = EntryForm(if (col == 0) EntryKind.MOVIE else EntryKind.SHOW)
+                -1 -> startVoice(if (col == 0) VoiceInputMode.AddMovie else VoiceInputMode.AddShow)
+            }
+        },
+        onRowAction = { col, rowIndex, actionIndex ->
+            executeWatchAction(col == 1, rowIndex, actionIndex)
+        }
     )
 
     private fun handleColumnsKey(
         keyCode: Int,
         columnState: MutableIntState,
         indexStates: List<MutableIntState>,
+        actionIndexState: MutableIntState,
+        numActions: Int,
+        hasDice: Boolean,
         sizes: IntArray,
-        editStates: List<MutableState<Boolean>>,
-        onType: (Int) -> Unit,
-        onDictate: (Int) -> Unit,
-        onEdit: (Int, Int) -> Unit,
-        onToggle: (Int, Int) -> Unit
+        onHeaderAction: (col: Int, actionCode: Int) -> Unit,
+        onRowAction: (col: Int, rowIndex: Int, actionIndex: Int) -> Unit
     ): Boolean {
         val col = columnState.intValue
         val indexState = indexStates[col]
         val idx = indexState.intValue
-        val editMode = editStates[col]
-
-        fun landingIndex(targetCol: Int, from: Int): Int {
-            val size = sizes[targetCol]
-            return if (size == 0) -1 else from.coerceIn(0, size - 1)
-        }
+        val minHeader = if (hasDice) -3 else -2
 
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> when {
-                idx in -2..-1 -> indexState.intValue = idx - 1
-                idx == -3 && col == 1 -> { columnState.intValue = 0; indexStates[0].intValue = -1 }
-                idx >= 0 && col == 1 -> { columnState.intValue = 0; indexStates[0].intValue = landingIndex(0, idx) }
+                idx < 0 -> {
+                    if (idx > minHeader) indexState.intValue--
+                    else if (col == 1) {
+                        columnState.intValue = 0
+                        indexStates[0].intValue = -1
+                    }
+                }
+                actionIndexState.intValue > 0 -> {
+                    actionIndexState.intValue--
+                }
+                col == 1 -> {
+                    columnState.intValue = 0
+                    val targetSize = sizes[0]
+                    if (targetSize > 0) {
+                        indexStates[0].intValue = idx.coerceIn(0, targetSize - 1)
+                        actionIndexState.intValue = numActions - 1
+                    } else {
+                        indexStates[0].intValue = -1
+                    }
+                }
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> when {
-                idx in -3..-2 -> indexState.intValue = idx + 1
-                idx == -1 && col == 0 -> { columnState.intValue = 1; indexStates[1].intValue = -3 }
-                idx >= 0 && col == 0 -> { columnState.intValue = 1; indexStates[1].intValue = landingIndex(1, idx) }
+                idx < 0 -> {
+                    if (idx < -1) indexState.intValue++
+                    else if (col == 0) {
+                        columnState.intValue = 1
+                        indexStates[1].intValue = if (hasDice) -3 else -2
+                    }
+                }
+                actionIndexState.intValue < numActions - 1 -> {
+                    actionIndexState.intValue++
+                }
+                col == 0 -> {
+                    columnState.intValue = 1
+                    val targetSize = sizes[1]
+                    if (targetSize > 0) {
+                        indexStates[1].intValue = idx.coerceIn(0, targetSize - 1)
+                        actionIndexState.intValue = 0
+                    } else {
+                        indexStates[1].intValue = if (hasDice) -3 else -2
+                    }
+                }
             }
-            KeyEvent.KEYCODE_DPAD_UP -> if (idx >= 0) indexState.intValue = idx - 1
+            KeyEvent.KEYCODE_DPAD_UP -> when {
+                idx > 0 -> {
+                    indexState.intValue--
+                    actionIndexState.intValue = 0
+                }
+                idx == 0 -> {
+                    indexState.intValue = -1
+                }
+            }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val size = sizes[col]
-                if (idx < 0) { if (size > 0) indexState.intValue = 0 }
-                else if (idx < size - 1) indexState.intValue = idx + 1
+                if (idx < 0) {
+                    if (size > 0) {
+                        indexState.intValue = 0
+                        actionIndexState.intValue = 0
+                    }
+                } else if (idx < size - 1) {
+                    indexState.intValue++
+                    actionIndexState.intValue = 0
+                }
             }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> when {
-                idx == -3 -> editMode.value = !editMode.value
-                idx == -2 -> onType(col)
-                idx == -1 -> onDictate(col)
-                editMode.value -> onEdit(col, idx)
-                else -> onToggle(col, idx)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (idx < 0) {
+                    onHeaderAction(col, idx)
+                } else {
+                    onRowAction(col, idx, actionIndexState.intValue)
+                }
             }
             else -> return false
         }

@@ -32,13 +32,10 @@ object NotionClient {
     private const val NOTION_BASE = "https://api.notion.com/v1"
     private const val NOTION_VERSION = "2022-06-28"
 
-    private const val DB_CALENDAR = "4122de7c-053e-80f6-bff7-ce0192a61e40"
-    private const val DB_TODO = "4122de7c-053e-8034-8f3f-d309d27c582a"
-    private const val DB_SHOPPING = "4122de7c-053e-8068-95f6-cebbba0eb495"
-    const val DB_MOVIES = "4142de7c-053e-8193-9678-c32f5eba8005"
-    const val DB_SHOWS = "4142de7c-053e-81c5-8dd3-dc00f4769c5d"
+    var dbIds = NotionDbIds.DEFAULT
 
     private const val REPEAT_PROPERTY = "Repetir cada año"
+    private const val TIME_PROPERTY = "Hora"
     private const val SEVEN_DAYS_MS = 7L * 24L * 60L * 60L * 1000L
     private const val MAX_PAGES = 5
 
@@ -48,8 +45,8 @@ object NotionClient {
             todos = runCatching { fetchTodos(token) }.onFailure { Log.w(TAG, "todos sync failed", it) }.getOrNull(),
             groceries = runCatching { fetchGroceries(token) }.onFailure { Log.w(TAG, "groceries sync failed", it) }.getOrNull(),
             options = runCatching { fetchOptions(token) }.onFailure { Log.w(TAG, "options sync failed", it) }.getOrNull(),
-            movies = runCatching { fetchWatch(DB_MOVIES, token) }.onFailure { Log.w(TAG, "movies sync failed", it) }.getOrNull(),
-            shows = runCatching { fetchWatch(DB_SHOWS, token) }.onFailure { Log.w(TAG, "shows sync failed", it) }.getOrNull()
+            movies = runCatching { fetchWatch(dbIds.movies, token) }.onFailure { Log.w(TAG, "movies sync failed", it) }.getOrNull(),
+            shows = runCatching { fetchWatch(dbIds.shows, token) }.onFailure { Log.w(TAG, "shows sync failed", it) }.getOrNull()
         )
     }
 
@@ -108,13 +105,14 @@ object NotionClient {
     }
 
     private fun fetchOptions(token: String): NotionOptions {
-        val calendarProps = databaseProperties(DB_CALENDAR, token)
+        val calendarProps = databaseProperties(dbIds.calendar, token)
         if (!calendarProps.has(REPEAT_PROPERTY)) addRepeatProperty(token)
+        if (!calendarProps.has(TIME_PROPERTY)) addTimeProperty(token)
         return NotionOptions(
-            who = selectOptions(databaseProperties(DB_TODO, token), "Quién"),
-            groceryTypes = selectOptions(databaseProperties(DB_SHOPPING, token), "Type"),
+            who = selectOptions(databaseProperties(dbIds.todos, token), "Quién"),
+            groceryTypes = selectOptions(databaseProperties(dbIds.shopping, token), "Type"),
             eventTypes = selectOptions(calendarProps, "Type"),
-            watchWho = selectOptions(databaseProperties(DB_MOVIES, token), "Quién")
+            watchWho = selectOptions(databaseProperties(dbIds.movies, token), "Quién")
         )
     }
 
@@ -122,7 +120,27 @@ object NotionClient {
         val body = JSONObject()
             .put("properties", JSONObject().put(REPEAT_PROPERTY, JSONObject().put("checkbox", JSONObject())))
             .toString().toRequestBody(JSON)
-        client.newCall(request("$NOTION_BASE/databases/$DB_CALENDAR", token).patch(body).build()).execute().close()
+        client.newCall(request("$NOTION_BASE/databases/$dbIds.calendar", token).patch(body).build()).execute().close()
+    }
+
+    private fun addTimeProperty(token: String) {
+        val body = JSONObject()
+            .put("properties", JSONObject().put(TIME_PROPERTY, JSONObject().put("rich_text", JSONObject())))
+            .toString().toRequestBody(JSON)
+        client.newCall(request("$NOTION_BASE/databases/$dbIds.calendar", token).patch(body).build()).execute().close()
+    }
+
+    private fun richTextOf(props: JSONObject, name: String): String {
+        val arr = props.optJSONObject(name)?.optJSONArray("rich_text") ?: return ""
+        val sb = StringBuilder()
+        for (i in 0 until arr.length()) sb.append(arr.getJSONObject(i).optString("plain_text", ""))
+        return sb.toString()
+    }
+
+    private fun richTextProperty(text: String?): JSONObject {
+        val arr = JSONArray()
+        if (!text.isNullOrBlank()) arr.put(JSONObject().put("text", JSONObject().put("content", text)))
+        return JSONObject().put("rich_text", arr)
     }
 
     private fun selectName(props: JSONObject, name: String): String =
@@ -161,7 +179,8 @@ object NotionClient {
                     watched = watched,
                     watchedAt = if (watched) lastEdited else null,
                     tmdbId = numberOf(props, "TMDB ID")?.toLong(),
-                    createdAt = parseIsoTimestamp(item.optString("created_time"))
+                    createdAt = parseIsoTimestamp(item.optString("created_time")),
+                    pg = getPgRating(title, numberOf(props, "TMDB ID")?.toLong(), dbId == dbIds.shows)
                 )
             )
         }
@@ -206,14 +225,16 @@ object NotionClient {
 
     private fun fetchCalendar(token: String): List<CalendarEvent> {
         val out = mutableListOf<CalendarEvent>()
-        for (item in queryAll(DB_CALENDAR, token)) {
+        for (item in queryAll(dbIds.calendar, token)) {
             val props = item.optJSONObject("properties") ?: continue
             val title = titleOf(props, "Name")
             val dateStart = props.optJSONObject("Date")?.optJSONObject("date")?.optString("start", "") ?: ""
             val day = dateStart.take(10).split("-").getOrNull(2)?.toIntOrNull() ?: 1
             val type = selectName(props, "Type")
             val repeats = props.optJSONObject(REPEAT_PROPERTY)?.optBoolean("checkbox", false) ?: false
-            if (title.isNotEmpty()) out.add(CalendarEvent(item.optString("id"), title, dateStart.take(10), day, type, repeats))
+            val time = normalizeEventTime(richTextOf(props, TIME_PROPERTY))
+                ?: normalizeEventTime(dateStart.substringAfter('T', "").take(5))
+            if (title.isNotEmpty()) out.add(CalendarEvent(item.optString("id"), title, dateStart.take(10), day, type, repeats, time))
         }
         return out
     }
@@ -221,7 +242,7 @@ object NotionClient {
     private fun fetchTodos(token: String): List<FamilyTask> {
         val out = mutableListOf<FamilyTask>()
         val now = System.currentTimeMillis()
-        for (item in queryAll(DB_TODO, token)) {
+        for (item in queryAll(dbIds.todos, token)) {
             val props = item.optJSONObject("properties") ?: continue
             val title = titleOf(props, "Qué")
             val who = selectName(props, "Quién")
@@ -237,7 +258,7 @@ object NotionClient {
     private fun fetchGroceries(token: String): List<GroceryItem> {
         val out = mutableListOf<GroceryItem>()
         val now = System.currentTimeMillis()
-        for (item in queryAll(DB_SHOPPING, token)) {
+        for (item in queryAll(dbIds.shopping, token)) {
             val props = item.optJSONObject("properties") ?: continue
             val title = titleOf(props, "Name")
             val isPurchased = props.optJSONObject("Purchased")?.optBoolean("checkbox", false) ?: false
@@ -246,6 +267,13 @@ object NotionClient {
             if (title.isNotEmpty()) out.add(GroceryItem(item.optString("id"), title, selectName(props, "Type"), isPurchased, if (isPurchased) lastEdited else null))
         }
         return out.sortedBy { it.completed }
+    }
+
+    suspend fun archivePage(pageId: String, token: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().put("archived", true).toString().toRequestBody(JSON)
+            client.newCall(request("$NOTION_BASE/pages/$pageId", token).patch(body).build()).execute().use { it.isSuccessful }
+        } catch (e: Exception) { false }
     }
 
     private fun patchPage(pageId: String, properties: JSONObject, token: String): Boolean = try {
@@ -277,7 +305,7 @@ object NotionClient {
             .put("Qué", titleProperty(text))
             .put("Status", JSONObject().put("status", JSONObject().put("name", "Not started")))
         if (!who.isNullOrBlank()) props.put("Quién", selectProperty(who))
-        createPage(DB_TODO, props, token)
+        createPage(dbIds.todos, props, token)
     }
 
     suspend fun createGrocery(text: String, type: String?, token: String): String? = withContext(Dispatchers.IO) {
@@ -285,16 +313,17 @@ object NotionClient {
             .put("Name", titleProperty(text))
             .put("Purchased", JSONObject().put("checkbox", false))
         if (!type.isNullOrBlank()) props.put("Type", selectProperty(type))
-        createPage(DB_SHOPPING, props, token)
+        createPage(dbIds.shopping, props, token)
     }
 
-    suspend fun createCalendarEvent(text: String, date: String, type: String?, repeatsYearly: Boolean, token: String): String? = withContext(Dispatchers.IO) {
+    suspend fun createCalendarEvent(text: String, date: String, time: String?, type: String?, repeatsYearly: Boolean, token: String): String? = withContext(Dispatchers.IO) {
         val props = JSONObject()
             .put("Name", titleProperty(text))
             .put("Date", JSONObject().put("date", JSONObject().put("start", date)))
+            .put(TIME_PROPERTY, richTextProperty(time))
             .put(REPEAT_PROPERTY, JSONObject().put("checkbox", repeatsYearly))
         if (!type.isNullOrBlank()) props.put("Type", selectProperty(type))
-        createPage(DB_CALENDAR, props, token)
+        createPage(dbIds.calendar, props, token)
     }
 
     suspend fun updateTask(pageId: String, text: String, who: String?, token: String): Boolean = withContext(Dispatchers.IO) {
@@ -305,11 +334,12 @@ object NotionClient {
         patchPage(pageId, JSONObject().put("Name", titleProperty(text)).put("Type", selectProperty(type)), token)
     }
 
-    suspend fun updateCalendarEvent(pageId: String, text: String, type: String?, repeatsYearly: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun updateCalendarEvent(pageId: String, text: String, time: String?, type: String?, repeatsYearly: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
         patchPage(
             pageId,
             JSONObject()
                 .put("Name", titleProperty(text))
+                .put(TIME_PROPERTY, richTextProperty(time))
                 .put("Type", selectProperty(type))
                 .put(REPEAT_PROPERTY, JSONObject().put("checkbox", repeatsYearly)),
             token
