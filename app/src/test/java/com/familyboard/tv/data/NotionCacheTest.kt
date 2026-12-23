@@ -9,7 +9,7 @@ class NotionCacheTest {
     private val sample = FamilyDataCache(
         events = listOf(
             CalendarEvent("ev-1", "Cumpleaños de Lucía", "2026-03-14", 14, "Familia", true),
-            CalendarEvent("ev-2", "Revisión médica", "2026-01-05", 5, "Trabajo", false)
+            CalendarEvent("ev-2", "Revisión médica", "2026-01-05", 5, "Trabajo", false, "09:30")
         ),
         todos = listOf(
             FamilyTask("td-1", "Pasar el coche", "Kiko", false),

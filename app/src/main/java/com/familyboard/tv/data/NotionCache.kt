@@ -62,6 +62,7 @@ object NotionCache {
         .put("dayOfMonth", e.dayOfMonth)
         .put("type", e.type)
         .put("repeatsYearly", e.repeatsYearly)
+        .put("time", e.time ?: JSONObject.NULL)
 
     private fun eventFromJson(o: JSONObject): CalendarEvent = CalendarEvent(
         id = o.getString("id"),
@@ -69,7 +70,8 @@ object NotionCache {
         date = o.getString("date"),
         dayOfMonth = o.getInt("dayOfMonth"),
         type = o.getString("type"),
-        repeatsYearly = o.optBoolean("repeatsYearly", false)
+        repeatsYearly = o.optBoolean("repeatsYearly", false),
+        time = o.stringOrNull("time")
     )
 
     private fun taskToJson(t: FamilyTask): JSONObject = JSONObject()
@@ -140,6 +142,9 @@ object NotionCache {
 
     private fun JSONObject.intOrNull(key: String): Int? =
         if (isNull(key)) null else optInt(key)
+
+    private fun JSONObject.stringOrNull(key: String): String? =
+        if (isNull(key)) null else optString(key)
 
     private fun JSONObject.longOrNull(key: String): Long? =
         if (isNull(key)) null else optLong(key)

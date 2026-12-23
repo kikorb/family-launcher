@@ -1,6 +1,7 @@
 package com.familyboard.tv.data
 
 import android.graphics.Bitmap
+import java.time.LocalDate
 
 data class CalendarEvent(
     val id: String,
@@ -8,7 +9,8 @@ data class CalendarEvent(
     val date: String,
     val dayOfMonth: Int,
     val type: String,
-    val repeatsYearly: Boolean = false
+    val repeatsYearly: Boolean = false,
+    val time: String? = null
 )
 
 data class FamilyTask(
@@ -96,7 +98,8 @@ data class EntryForm(
     val initialText: String = "",
     val initialOption: String = "",
     val dateStr: String? = null,
-    val initialRepeat: Boolean = false
+    val initialRepeat: Boolean = false,
+    val initialTime: String? = null
 )
 
 object WallpaperCatalog {
@@ -141,6 +144,56 @@ fun CalendarEvent.occursOn(dateStr: String): Boolean {
     val targetMonthDay = dateStr.substring(5, 10)
     return monthDay == targetMonthDay ||
         (monthDay == "02-29" && targetMonthDay == "02-28" && !isLeapYear(year))
+}
+
+fun normalizeEventTime(raw: String?): String? {
+    val match = Regex("""^(\d{1,2})[:hH.](\d{1,2})$""").find(raw?.trim() ?: "") ?: return null
+    val hour = match.groupValues[1].toInt()
+    val minute = match.groupValues[2].toInt()
+    if (hour > 23 || minute > 59) return null
+    return "%02d:%02d".format(hour, minute)
+}
+
+fun eventMinutes(time: String?): Int? {
+    val normalized = normalizeEventTime(time) ?: return null
+    return normalized.substringBefore(":").toInt() * 60 + normalized.substringAfter(":").toInt()
+}
+
+private val spokenTimePattern = Regex("""(?i)(?:^|\s)a\s+las\s+(\d{1,2})[:h.]\s?(\d{2})""")
+
+fun splitSpokenEventTime(text: String): Pair<String, String?> {
+    val match = spokenTimePattern.find(text) ?: return text.trim() to null
+    val time = normalizeEventTime("${match.groupValues[1]}:${match.groupValues[2]}")
+    val title = text.substring(0, match.range.first).trim()
+    return (title.ifEmpty { text.trim() }) to time
+}
+
+fun List<CalendarEvent>.sortedForDisplay(): List<CalendarEvent> = sortedWith(
+    compareBy<CalendarEvent> { if (it.time.isNullOrBlank()) 0 else 1 }
+        .thenBy { eventMinutes(it.time) ?: 0 }
+)
+
+fun List<CalendarEvent>.orderedForDay(dateStr: String): List<CalendarEvent> =
+    filter { it.occursOn(dateStr) }.sortedForDisplay()
+
+data class NextEvent(val event: CalendarEvent, val dateStr: String)
+
+fun List<CalendarEvent>.nextUpcomingEvent(today: String, nowTime: String, horizonDays: Int = 400): NextEvent? {
+    val nowMinutes = eventMinutes(nowTime) ?: 0
+    val todays = filter { it.occursOn(today) }
+    val soonestToday = todays
+        .mapNotNull { ev -> eventMinutes(ev.time)?.let { minutes -> minutes to ev } }
+        .filter { it.first >= nowMinutes }
+        .minByOrNull { it.first }
+    if (soonestToday != null) return NextEvent(soonestToday.second, today)
+    todays.firstOrNull { it.time.isNullOrBlank() }?.let { return NextEvent(it, today) }
+    var cursor = today
+    repeat(horizonDays) {
+        cursor = LocalDate.parse(cursor).plusDays(1).toString()
+        val dayEvents = filter { it.occursOn(cursor) }
+        if (dayEvents.isNotEmpty()) return NextEvent(dayEvents.sortedForDisplay().first(), cursor)
+    }
+    return null
 }
 
 fun getPgRating(title: String, tmdbId: Long? = null, isShow: Boolean = false): String {
