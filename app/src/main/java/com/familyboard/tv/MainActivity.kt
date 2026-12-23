@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
     private val weatherCityState = mutableStateOf(WeatherCities.default)
     private val cityPickerOpenState = mutableStateOf(false)
     private val cityPickerIndexState = mutableIntStateOf(0)
+    private val notionSettingsState = mutableStateOf<NotionSettingsUi?>(null)
     private val syncingState = mutableStateOf(false)
     private var syncJob: kotlinx.coroutines.Job? = null
     private var lastSyncAt = 0L
@@ -130,6 +131,9 @@ class MainActivity : ComponentActivity() {
 
     private val prefs by lazy { getSharedPreferences("family_board", Context.MODE_PRIVATE) }
 
+    private fun notionToken(): String =
+        prefs.getString("notion_token", null)?.trim()?.takeIf { it.isNotEmpty() } ?: BuildConfig.PERSONAL_NOTION_TOKEN
+
     private val favoritePackagesState = mutableStateOf<List<String>>(emptyList())
     private val appsEditModeState = mutableStateOf(false)
     private val favoritesMessageState = mutableStateOf<String?>(null)
@@ -147,6 +151,7 @@ class MainActivity : ComponentActivity() {
 
         isDarkModeState.value = prefs.getBoolean("dark", true)
         weatherCityState.value = WeatherCities.resolve(prefs.getString("weather_city", null))
+        NotionClient.dbIds = NotionDbIds.fromPrefs(prefs)
         val savedWallpaper = prefs.getString("wallpaper", null)?.replace("wallpaper_fedora43.png", "wallpaper_fedora43.jpg")
         if (savedWallpaper != null && allWallpapers.any { it.assetPath == savedWallpaper }) {
             wallpaperState.value = savedWallpaper
@@ -321,7 +326,11 @@ class MainActivity : ComponentActivity() {
                 groceryTypeOptions = optionsState.value.groceryTypes,
                 eventTypeOptions = optionsState.value.eventTypes,
                 onSubmitEntry = { text, option, repeat, time -> submitEntry(text, option, repeat, time) },
-                onCancelEntry = { entryFormState.value = null }
+                onCancelEntry = { entryFormState.value = null },
+                notionSettings = notionSettingsState.value,
+                onOpenNotionSettings = { openNotionSettings() },
+                onSubmitNotionSettings = { ids, token -> saveNotionSettings(ids, token) },
+                onCancelNotionSettings = { notionSettingsState.value = null }
             )
         }
     }
@@ -470,7 +479,7 @@ class MainActivity : ComponentActivity() {
 
     private fun deleteCalendarEvent(event: CalendarEvent) {
         eventsListState.removeAll { it.id == event.id }
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         if (token.isNotEmpty() && !event.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.archivePage(event.id, token) }
         }
@@ -496,7 +505,7 @@ class MainActivity : ComponentActivity() {
     private fun submitEntry(text: String, option: String, repeat: Boolean, time: String?) {
         val form = entryFormState.value ?: return
         entryFormState.value = null
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         val eventTime = normalizeEventTime(time)
         if (form.editId == null) {
             val mode = when (form.kind) {
@@ -556,7 +565,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun addEntry(mode: VoiceInputMode, text: String, option: String = "", repeat: Boolean = false, time: String? = null) {
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         val localId = "local_${System.nanoTime()}"
         when (mode) {
             is VoiceInputMode.AddTask -> {
@@ -783,9 +792,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveWatch(request: SearchRequest, picked: TmdbResult) {
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         val list = if (request.isShow) showsListState else moviesListState
-        val dbId = if (request.isShow) NotionClient.DB_SHOWS else NotionClient.DB_MOVIES
+        val dbId = if (request.isShow) NotionClient.dbIds.shows else NotionClient.dbIds.movies
         val who = request.who.ifEmpty { null }
         val tmdbId = picked.id.takeIf { it != 0L }
         if (request.editId == null) {
@@ -810,7 +819,7 @@ class MainActivity : ComponentActivity() {
         if (idx < 0) return
         val next = !item.watched
         list[idx] = item.copy(watched = next, watchedAt = if (next) System.currentTimeMillis() else null)
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         if (token.isNotEmpty() && !item.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.updateWatched(item.id, next, token) }
         }
@@ -885,7 +894,7 @@ class MainActivity : ComponentActivity() {
         val list = if (isShow) showsListState else moviesListState
         val item = list.visibleWatch().getOrNull(visibleIndex) ?: return
         list.removeAll { it.id == item.id }
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         if (token.isNotEmpty() && !item.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
         }
@@ -894,7 +903,7 @@ class MainActivity : ComponentActivity() {
     private fun deleteTask(visibleIndex: Int) {
         val item = todosListState.visibleTasks().getOrNull(visibleIndex) ?: return
         todosListState.removeAll { it.id == item.id }
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         if (token.isNotEmpty() && !item.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
         }
@@ -903,7 +912,7 @@ class MainActivity : ComponentActivity() {
     private fun deleteGrocery(visibleIndex: Int) {
         val item = groceriesListState.visibleGroceries().getOrNull(visibleIndex) ?: return
         groceriesListState.removeAll { it.id == item.id }
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         if (token.isNotEmpty() && !item.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
         }
@@ -976,7 +985,7 @@ class MainActivity : ComponentActivity() {
         val next = !item.completed
         todosListState[idx] = item.copy(completed = next, completedAt = if (next) System.currentTimeMillis() else null)
         seenTaskIds[item.id] = next
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         if (token.isNotEmpty() && !item.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.updateTaskStatus(item.id, next, token) }
         }
@@ -989,7 +998,7 @@ class MainActivity : ComponentActivity() {
         val next = !item.completed
         groceriesListState[idx] = item.copy(completed = next, completedAt = if (next) System.currentTimeMillis() else null)
         seenGroceryIds[item.id] = next
-        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        val token = notionToken()
         if (token.isNotEmpty() && !item.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.updateGroceryStatus(item.id, next, token) }
         }
@@ -1033,7 +1042,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncNow(force: Boolean = false) {
-        if (BuildConfig.PERSONAL_NOTION_TOKEN.isEmpty()) return
+        if (notionToken().isEmpty()) return
         if (syncJob?.isActive == true) return
         val now = SystemClock.elapsedRealtime()
         if (!force && now - lastSyncAt < SYNC_THROTTLE_MS) return
@@ -1047,7 +1056,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun syncNotionData(): Boolean {
-        val data = NotionClient.fetchAllFamilyData(BuildConfig.PERSONAL_NOTION_TOKEN)
+        val data = NotionClient.fetchAllFamilyData(notionToken())
         data.events?.let { replaceKeepingLocal(eventsListState, it) { e -> e.id } }
         data.todos?.let { fresh ->
             replaceKeepingLocal(todosListState, fresh) { t -> t.id }
@@ -1111,6 +1120,7 @@ class MainActivity : ComponentActivity() {
             wallpaperSearchState.value != null -> closeWallpaperSearch()
             searchUiState.value != null -> closeSearch()
             entryFormState.value != null -> entryFormState.value = null
+            notionSettingsState.value != null -> notionSettingsState.value = null
             cityPickerOpenState.value -> cityPickerOpenState.value = false
             calendarChoiceDateState.value != null -> calendarChoiceDateState.value = null
             voiceListeningState.value -> {
@@ -1153,6 +1163,8 @@ class MainActivity : ComponentActivity() {
         }
 
         if (entryFormState.value != null) return super.dispatchKeyEvent(event)
+
+        if (notionSettingsState.value != null) return super.dispatchKeyEvent(event)
 
         if (cityPickerOpenState.value) {
             handleCityPickerKey(event.keyCode)
@@ -1250,17 +1262,17 @@ class MainActivity : ComponentActivity() {
         val items = allWallpapers
         val lastWallpaper = 10 + items.size - 1
         val idx = settingsIndexState.intValue
-        val inThemeCard = idx in 0..4
+        val inThemeCard = idx in 0..5
         val inChips = idx in 7..9
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> settingsIndexState.intValue = when {
-                inThemeCard -> if (idx > 0) idx - 1 else 4
+                inThemeCard -> if (idx > 0) idx - 1 else 5
                 inChips -> idx
                 idx == 10 -> 8
                 else -> idx - 1
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> settingsIndexState.intValue = when {
-                inThemeCard -> if (idx < 4) idx + 1 else 0
+                inThemeCard -> if (idx < 5) idx + 1 else 0
                 inChips -> 10
                 idx < lastWallpaper -> idx + 1
                 else -> idx
@@ -1280,6 +1292,7 @@ class MainActivity : ComponentActivity() {
                 2 -> launchAppPackage("com.android.tv.settings")
                 3 -> syncNow(force = true)
                 4 -> openCityPicker()
+                5 -> openNotionSettings()
                 7 -> wallpapersEditModeState.value = !wallpapersEditModeState.value
                 8 -> entryFormState.value = EntryForm(EntryKind.WALLPAPER)
                 9 -> startVoice(VoiceInputMode.SearchWallpaper)
@@ -1293,6 +1306,20 @@ class MainActivity : ComponentActivity() {
     private fun openCityPicker() {
         cityPickerIndexState.intValue = WeatherCities.all.indexOf(weatherCityState.value).coerceAtLeast(0)
         cityPickerOpenState.value = true
+    }
+
+    private fun openNotionSettings() {
+        notionSettingsState.value = NotionSettingsUi(NotionClient.dbIds, notionToken())
+    }
+
+    private fun saveNotionSettings(ids: NotionDbIds, token: String) {
+        NotionClient.dbIds = ids
+        ids.saveTo(prefs)
+        prefs.edit().putString("notion_token", token.trim()).apply()
+        notionSettingsState.value = null
+        changeBadgeBaseline = false
+        syncJob?.cancel()
+        syncNow(force = true)
     }
 
     private fun handleCityPickerKey(keyCode: Int): Boolean {
