@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
     private val voiceListeningState = mutableStateOf(false)
     private val entryFormState = mutableStateOf<EntryForm?>(null)
     private val optionsState = mutableStateOf(NotionOptions())
+    private val staleDataState = mutableStateOf(false)
     private val moviesListState = mutableStateListOf<WatchItem>()
     private val showsListState = mutableStateListOf<WatchItem>()
     private val watchColumnState = mutableIntStateOf(0)
@@ -162,6 +163,7 @@ class MainActivity : ComponentActivity() {
             var weather by remember { mutableStateOf(WeatherInfo(21, "Soleado", "☀️")) }
 
             LaunchedEffect(Unit) {
+                loadNotionCache()
                 while (true) {
                     runCatching { weather = WeatherClient.fetchGranadaWeather() }
                     val synced = BuildConfig.PERSONAL_NOTION_TOKEN.isNotEmpty() && syncNotionData()
@@ -181,6 +183,7 @@ class MainActivity : ComponentActivity() {
                 todos = todosListState,
                 groceries = groceriesListState,
                 weather = weather,
+                staleData = staleDataState.value,
                 activeSection = activeSectionState.value,
                 onActiveSectionChange = {
                     appsEditModeState.value = false
@@ -927,6 +930,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun loadNotionCache() {
+        val cache = NotionCache.load(this) ?: return
+        eventsListState.addAll(cache.events)
+        todosListState.addAll(cache.todos)
+        groceriesListState.addAll(cache.groceries)
+        moviesListState.addAll(cache.movies)
+        showsListState.addAll(cache.shows)
+        staleDataState.value = true
+    }
+
     private suspend fun syncNotionData(): Boolean {
         val data = NotionClient.fetchAllFamilyData(BuildConfig.PERSONAL_NOTION_TOKEN)
         data.events?.let { replaceKeepingLocal(eventsListState, it) { e -> e.id } }
@@ -938,7 +951,23 @@ class MainActivity : ComponentActivity() {
             optionsState.value = it
             saveOptions(it)
         }
-        return data.events != null && data.todos != null && data.groceries != null && data.options != null && data.movies != null && data.shows != null
+        val synced = data.events != null && data.todos != null && data.groceries != null && data.options != null && data.movies != null && data.shows != null
+        if (synced) {
+            staleDataState.value = false
+            NotionCache.save(
+                this,
+                FamilyDataCache(
+                    events = data.events.orEmpty(),
+                    todos = data.todos.orEmpty(),
+                    groceries = data.groceries.orEmpty(),
+                    movies = data.movies.orEmpty(),
+                    shows = data.shows.orEmpty()
+                )
+            )
+        } else {
+            staleDataState.value = true
+        }
+        return synced
     }
 
     private fun <T> replaceKeepingLocal(target: MutableList<T>, fresh: List<T>, idOf: (T) -> String) {
