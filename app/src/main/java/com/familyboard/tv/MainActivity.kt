@@ -16,8 +16,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.lifecycle.lifecycleScope
 import com.familyboard.tv.data.*
+import com.familyboard.tv.data.local.FamilyDatabase
+import com.familyboard.tv.data.local.FamilyRepository
 import com.familyboard.tv.ui.DiceOverlayUi
 import com.familyboard.tv.ui.HomeScreen
 import com.familyboard.tv.ui.SearchUi
@@ -137,6 +140,9 @@ class MainActivity : ComponentActivity() {
 
     private val prefs by lazy { getSharedPreferences("family_board", Context.MODE_PRIVATE) }
 
+    private val notion = NotionClient()
+    private lateinit var repository: FamilyRepository
+
     private fun notionToken(): String =
         prefs.getString("notion_token", null)?.trim()?.takeIf { it.isNotEmpty() } ?: BuildConfig.PERSONAL_NOTION_TOKEN
 
@@ -157,7 +163,8 @@ class MainActivity : ComponentActivity() {
 
         isDarkModeState.value = prefs.getBoolean("dark", true)
         weatherCityState.value = WeatherCities.resolve(prefs.getString("weather_city", null))
-        NotionClient.dbIds = NotionDbIds.fromPrefs(prefs)
+        notion.dbIds = NotionDbIds.fromPrefs(prefs)
+        repository = FamilyRepository(FamilyDatabase.instance(this), notion, ::notionToken)
         val savedWallpaper = prefs.getString("wallpaper", null)?.replace("wallpaper_fedora43.png", "wallpaper_fedora43.jpg")
         if (savedWallpaper != null && allWallpapers.any { it.assetPath == savedWallpaper }) {
             wallpaperState.value = savedWallpaper
@@ -189,7 +196,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             LaunchedEffect(Unit) {
-                loadNotionCache()
+                restoreChangeBadge()
+                launch { repository.tasks().collect { todosListState.setAll(it) } }
+                launch { repository.groceries().collect { groceriesListState.setAll(it) } }
+                launch { repository.events().collect { eventsListState.setAll(it) } }
+                launch { repository.watch(false).collect { moviesListState.setAll(it) } }
+                launch { repository.watch(true).collect { showsListState.setAll(it) } }
+                if (repository.hasData()) staleDataState.value = true
                 syncNow(force = true)
                 while (true) {
                     syncJob?.join()
@@ -516,10 +529,7 @@ class MainActivity : ComponentActivity() {
 
     private fun deleteCalendarEvent(event: CalendarEvent) {
         eventsListState.removeAll { it.id == event.id }
-        val token = notionToken()
-        if (token.isNotEmpty() && !event.id.startsWith("local_")) {
-            lifecycleScope.launch { NotionClient.archivePage(event.id, token) }
-        }
+        lifecycleScope.launch { repository.deleteEvent(event.id) }
         val remaining = calendarChoiceEvents().size
         if (calendarChoiceIndexState.intValue > remaining - 1) {
             calendarChoiceIndexState.intValue = (remaining - 1).coerceAtLeast(-1)
@@ -540,7 +550,6 @@ class MainActivity : ComponentActivity() {
     private fun submitEntry(text: String, option: String, repeat: Boolean, time: String?) {
         val form = entryFormState.value ?: return
         entryFormState.value = null
-        val token = notionToken()
         val eventTime = normalizeEventTime(time)
         if (form.editId == null) {
             val mode = when (form.kind) {
@@ -561,32 +570,17 @@ class MainActivity : ComponentActivity() {
                 if (text.trim() != form.initialText.trim()) {
                     openSearch(isShow, text, option, form.editId)
                 } else {
-                    val list = if (isShow) showsListState else moviesListState
-                    val idx = list.indexOfFirst { it.id == form.editId }
-                    if (idx >= 0) list[idx] = list[idx].copy(who = option)
-                    if (token.isNotEmpty()) lifecycleScope.launch { NotionClient.updateWatchWho(form.editId, option.ifEmpty { null }, token) }
+                    lifecycleScope.launch { repository.updateWatchWho(form.editId, option) }
                 }
             }
             EntryKind.TASK -> {
-                val idx = todosListState.indexOfFirst { it.id == form.editId }
-                if (idx >= 0) todosListState[idx] = todosListState[idx].copy(text = text, assignee = option)
-                if (token.isNotEmpty() && !form.editId.startsWith("local_")) {
-                    lifecycleScope.launch { NotionClient.updateTask(form.editId, text, option, token) }
-                }
+                lifecycleScope.launch { repository.updateTask(form.editId, text, option) }
             }
             EntryKind.GROCERY -> {
-                val idx = groceriesListState.indexOfFirst { it.id == form.editId }
-                if (idx >= 0) groceriesListState[idx] = groceriesListState[idx].copy(text = text, category = option)
-                if (token.isNotEmpty() && !form.editId.startsWith("local_")) {
-                    lifecycleScope.launch { NotionClient.updateGrocery(form.editId, text, option, token) }
-                }
+                lifecycleScope.launch { repository.updateGrocery(form.editId, text, option) }
             }
             EntryKind.EVENT -> {
-                val idx = eventsListState.indexOfFirst { it.id == form.editId }
-                if (idx >= 0) eventsListState[idx] = eventsListState[idx].copy(title = text, type = option, repeatsYearly = repeat, time = eventTime)
-                if (token.isNotEmpty() && !form.editId.startsWith("local_")) {
-                    lifecycleScope.launch { NotionClient.updateCalendarEvent(form.editId, text, eventTime, option, repeat, token) }
-                }
+                lifecycleScope.launch { repository.updateEvent(form.editId, text, eventTime, option, repeat) }
             }
         }
     }
@@ -604,41 +598,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun addEntry(mode: VoiceInputMode, text: String, option: String = "", repeat: Boolean = false, time: String? = null) {
-        val token = notionToken()
-        val localId = "local_${System.nanoTime()}"
         when (mode) {
             is VoiceInputMode.AddTask -> {
-                todosListState.add(0, FamilyTask(localId, text, option, false))
                 taskIndexState.intValue = 0
-                persistCreate(token, localId, { NotionClient.createTask(text, option, token) }) { newId ->
-                    val idx = todosListState.indexOfFirst { it.id == localId }
-                    if (idx >= 0) {
-                        todosListState[idx] = todosListState[idx].copy(id = newId)
-                        seenTaskIds[newId] = todosListState[idx].completed
-                    }
-                }
+                lifecycleScope.launch { repository.addTask(text, option) }
             }
             is VoiceInputMode.AddGrocery -> {
-                groceriesListState.add(0, GroceryItem(localId, text, option, false))
                 groceryIndexState.intValue = 0
-                persistCreate(token, localId, { NotionClient.createGrocery(text, option, token) }) { newId ->
-                    val idx = groceriesListState.indexOfFirst { it.id == localId }
-                    if (idx >= 0) {
-                        groceriesListState[idx] = groceriesListState[idx].copy(id = newId)
-                        seenGroceryIds[newId] = groceriesListState[idx].completed
-                    }
-                }
+                lifecycleScope.launch { repository.addGrocery(text, option) }
             }
             is VoiceInputMode.AddCalendarEvent -> {
                 val parsed: Pair<String, String?> = if (time == null) splitSpokenEventTime(text) else (text.trim() to time)
                 val title = parsed.first
                 val eventTime = parsed.second
-                val day = mode.dateStr.split("-").lastOrNull()?.toIntOrNull() ?: 1
-                eventsListState.add(CalendarEvent(localId, title, mode.dateStr, day, option, repeat, eventTime))
-                persistCreate(token, localId, { NotionClient.createCalendarEvent(title, mode.dateStr, eventTime, option, repeat, token) }) { newId ->
-                    val idx = eventsListState.indexOfFirst { it.id == localId }
-                    if (idx >= 0) eventsListState[idx] = eventsListState[idx].copy(id = newId)
-                }
+                lifecycleScope.launch { repository.addEvent(title, mode.dateStr, eventTime, option, repeat) }
             }
             is VoiceInputMode.AddMovie -> openSearch(false, text, option, null)
             is VoiceInputMode.AddShow -> openSearch(true, text, option, null)
@@ -831,37 +804,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveWatch(request: SearchRequest, picked: TmdbResult) {
-        val token = notionToken()
-        val list = if (request.isShow) showsListState else moviesListState
-        val dbId = if (request.isShow) NotionClient.dbIds.shows else NotionClient.dbIds.movies
-        val who = request.who.ifEmpty { null }
-        val tmdbId = picked.id.takeIf { it != 0L }
         if (request.editId == null) {
-            val localId = "local_${System.nanoTime()}"
-            list.add(0, WatchItem(localId, picked.title, picked.year, picked.posterUrl, picked.rating, picked.overview, request.who, false, null, tmdbId, System.currentTimeMillis()))
             (if (request.isShow) showIndexState else movieIndexState).intValue = 0
-            persistCreate(token, localId, { NotionClient.createWatch(dbId, picked, who, token) }) { newId ->
-                val idx = list.indexOfFirst { it.id == localId }
-                if (idx >= 0) list[idx] = list[idx].copy(id = newId)
-            }
+            lifecycleScope.launch { repository.addWatch(picked, request.isShow, request.who) }
         } else {
-            val idx = list.indexOfFirst { it.id == request.editId }
-            if (idx >= 0) list[idx] = list[idx].copy(title = picked.title, year = picked.year, posterUrl = picked.posterUrl, rating = picked.rating, overview = picked.overview, who = request.who, tmdbId = tmdbId)
-            if (token.isNotEmpty()) lifecycleScope.launch { NotionClient.updateWatch(request.editId, picked, who, token) }
+            lifecycleScope.launch { repository.updateWatch(request.editId, picked, request.who) }
         }
     }
 
     private fun toggleWatched(isShow: Boolean, visibleIndex: Int) {
         val list = if (isShow) showsListState else moviesListState
         val item = list.visibleWatch().getOrNull(visibleIndex) ?: return
-        val idx = list.indexOfFirst { it.id == item.id }
-        if (idx < 0) return
-        val next = !item.watched
-        list[idx] = item.copy(watched = next, watchedAt = if (next) System.currentTimeMillis() else null)
-        val token = notionToken()
-        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
-            lifecycleScope.launch { NotionClient.updateWatched(item.id, next, token) }
-        }
+        lifecycleScope.launch { repository.setWatchWatched(item.id, !item.watched) }
     }
 
     private fun editWatch(isShow: Boolean, visibleIndex: Int) {
@@ -933,28 +887,19 @@ class MainActivity : ComponentActivity() {
         val list = if (isShow) showsListState else moviesListState
         val item = list.visibleWatch().getOrNull(visibleIndex) ?: return
         list.removeAll { it.id == item.id }
-        val token = notionToken()
-        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
-            lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
-        }
+        lifecycleScope.launch { repository.deleteWatch(item.id) }
     }
 
     private fun deleteTask(visibleIndex: Int) {
         val item = todosListState.visibleTasks().getOrNull(visibleIndex) ?: return
         todosListState.removeAll { it.id == item.id }
-        val token = notionToken()
-        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
-            lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
-        }
+        lifecycleScope.launch { repository.deleteTask(item.id) }
     }
 
     private fun deleteGrocery(visibleIndex: Int) {
         val item = groceriesListState.visibleGroceries().getOrNull(visibleIndex) ?: return
         groceriesListState.removeAll { it.id == item.id }
-        val token = notionToken()
-        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
-            lifecycleScope.launch { NotionClient.archivePage(item.id, token) }
-        }
+        lifecycleScope.launch { repository.deleteGrocery(item.id) }
     }
 
     private fun rollDice(isShow: Boolean) {
@@ -1009,51 +954,18 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
-    private fun persistCreate(token: String, localId: String, create: suspend () -> String?, onCreated: (String) -> Unit) {
-        if (token.isEmpty()) return
-        lifecycleScope.launch {
-            val newId = create()
-            if (newId != null) onCreated(newId)
-        }
-    }
-
     private fun toggleTask(visibleIndex: Int) {
         val item = todosListState.visibleTasks().getOrNull(visibleIndex) ?: return
-        val idx = todosListState.indexOfFirst { it.id == item.id }
-        if (idx < 0) return
         val next = !item.completed
-        todosListState[idx] = item.copy(completed = next, completedAt = if (next) System.currentTimeMillis() else null)
         seenTaskIds[item.id] = next
-        val token = notionToken()
-        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
-            lifecycleScope.launch { NotionClient.updateTaskStatus(item.id, next, token) }
-        }
+        lifecycleScope.launch { repository.setTaskCompleted(item.id, next) }
     }
 
     private fun toggleGrocery(visibleIndex: Int) {
         val item = groceriesListState.visibleGroceries().getOrNull(visibleIndex) ?: return
-        val idx = groceriesListState.indexOfFirst { it.id == item.id }
-        if (idx < 0) return
         val next = !item.completed
-        groceriesListState[idx] = item.copy(completed = next, completedAt = if (next) System.currentTimeMillis() else null)
         seenGroceryIds[item.id] = next
-        val token = notionToken()
-        if (token.isNotEmpty() && !item.id.startsWith("local_")) {
-            lifecycleScope.launch { NotionClient.updateGroceryStatus(item.id, next, token) }
-        }
-    }
-
-    private suspend fun loadNotionCache() {
-        restoreChangeBadge()
-        val cache = NotionCache.load(this) ?: return
-        eventsListState.addAll(cache.events)
-        todosListState.addAll(cache.todos)
-        groceriesListState.addAll(cache.groceries)
-        moviesListState.addAll(cache.movies)
-        showsListState.addAll(cache.shows)
-        seenTaskIds.putAll(cache.todos.associate { it.id to it.completed })
-        seenGroceryIds.putAll(cache.groceries.associate { it.id to it.completed })
-        staleDataState.value = true
+        lifecycleScope.launch { repository.setGroceryCompleted(item.id, next) }
     }
 
     private fun restoreChangeBadge() {
@@ -1095,10 +1007,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun syncNotionData(): Boolean {
-        val data = NotionClient.fetchAllFamilyData(notionToken())
-        data.events?.let { replaceKeepingLocal(eventsListState, it) { e -> e.id } }
+        val data = repository.sync()
         data.todos?.let { fresh ->
-            replaceKeepingLocal(todosListState, fresh) { t -> t.id }
             val delta = diffSync(seenTaskIds, fresh, FamilyTask::id, FamilyTask::completed)
             seenTaskIds.clear()
             seenTaskIds.putAll(fresh.associate { it.id to it.completed })
@@ -1107,7 +1017,6 @@ class MainActivity : ComponentActivity() {
             }
         }
         data.groceries?.let { fresh ->
-            replaceKeepingLocal(groceriesListState, fresh) { g -> g.id }
             val delta = diffSync(seenGroceryIds, fresh, GroceryItem::id, GroceryItem::completed)
             seenGroceryIds.clear()
             seenGroceryIds.putAll(fresh.associate { it.id to it.completed })
@@ -1115,37 +1024,14 @@ class MainActivity : ComponentActivity() {
                 accumulateChangeBadge(ChangeBadge(newGroceries = delta.newItems, doneGroceries = delta.newlyDone))
             }
         }
-        data.movies?.let { replaceKeepingLocal(moviesListState, it) { m -> m.id } }
-        data.shows?.let { replaceKeepingLocal(showsListState, it) { m -> m.id } }
         data.options?.let {
             optionsState.value = it
             saveOptions(it)
         }
         val synced = data.events != null && data.todos != null && data.groceries != null && data.options != null && data.movies != null && data.shows != null
-        if (synced) {
-            staleDataState.value = false
-            changeBadgeBaseline = true
-            NotionCache.save(
-                this,
-                FamilyDataCache(
-                    events = data.events.orEmpty(),
-                    todos = data.todos.orEmpty(),
-                    groceries = data.groceries.orEmpty(),
-                    movies = data.movies.orEmpty(),
-                    shows = data.shows.orEmpty()
-                )
-            )
-        } else {
-            staleDataState.value = true
-        }
+        staleDataState.value = !synced
+        if (synced) changeBadgeBaseline = true
         return synced
-    }
-
-    private fun <T> replaceKeepingLocal(target: MutableList<T>, fresh: List<T>, idOf: (T) -> String) {
-        val pending = target.filter { idOf(it).startsWith("local_") }
-        target.clear()
-        target.addAll(pending)
-        target.addAll(fresh)
     }
 
     @Deprecated("Deprecated in Java")
@@ -1366,11 +1252,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openNotionSettings() {
-        notionSettingsState.value = NotionSettingsUi(NotionClient.dbIds, notionToken())
+        notionSettingsState.value = NotionSettingsUi(notion.dbIds, notionToken())
     }
 
     private fun saveNotionSettings(ids: NotionDbIds, token: String) {
-        NotionClient.dbIds = ids
+        notion.dbIds = ids
         ids.saveTo(prefs)
         prefs.edit().putString("notion_token", token.trim()).apply()
         notionSettingsState.value = null
@@ -1718,4 +1604,9 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {
         }
     }
+}
+
+private fun <T> SnapshotStateList<T>.setAll(items: List<T>) {
+    clear()
+    addAll(items)
 }
