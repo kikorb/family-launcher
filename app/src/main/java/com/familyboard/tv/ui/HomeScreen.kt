@@ -99,9 +99,11 @@ data class ProvidersUi(
     val failed: Boolean = false
 ) {
     fun kindLabel(index: Int): String = when (providers.getOrNull(index)?.kind) {
-        "flatrate" -> "Incluido"
+        "flatrate", "sub" -> "Incluido"
         "rent" -> "Alquilar"
         "buy" -> "Comprar"
+        "free" -> "Gratis"
+        "tve" -> "Canal"
         else -> ""
     }
 }
@@ -208,6 +210,9 @@ fun HomeScreen(
     onOpenNotionSettings: () -> Unit = {},
     onSubmitNotionSettings: (NotionDbIds, String) -> Unit = { _, _ -> },
     onCancelNotionSettings: () -> Unit = {},
+    creditsOpen: Boolean = false,
+    onOpenCredits: () -> Unit = {},
+    onDismissCredits: () -> Unit = {},
     screensaverActive: Boolean = false,
     screensaverWallpapers: List<WallpaperItem> = emptyList(),
     screensaverIndex: Int = 0
@@ -346,6 +351,7 @@ fun HomeScreen(
                 weatherCity = weatherCity,
                 onOpenCityPicker = onOpenCityPicker,
                 onOpenNotionSettings = onOpenNotionSettings,
+                onOpenCredits = onOpenCredits,
                 onToggleDarkMode = onToggleDarkMode,
                 onWallpaperClick = onWallpaperClick,
                 onToggleWallpapersEdit = onToggleWallpapersEdit,
@@ -526,6 +532,10 @@ fun HomeScreen(
                 onPick = onProviderPick,
                 onDismiss = onProviderDismiss
             )
+        }
+
+        if (creditsOpen) {
+            CreditsOverlay(isDarkMode = isDarkMode, onDismiss = onDismissCredits)
         }
 
         if (diceOverlay != null) {
@@ -1662,6 +1672,7 @@ fun SettingsWallpaperScreen(
     weatherCity: String,
     onOpenCityPicker: () -> Unit,
     onOpenNotionSettings: () -> Unit,
+    onOpenCredits: () -> Unit,
     onToggleDarkMode: () -> Unit,
     onWallpaperClick: (WallpaperItem) -> Unit,
     onToggleWallpapersEdit: () -> Unit,
@@ -1894,6 +1905,33 @@ fun SettingsWallpaperScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(text = "Bases de Notion", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
                                 Text(text = "IDs de las bases de datos y token", fontSize = 12.sp, color = subtextColor)
+                            }
+                            Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+                        }
+                    }
+
+                    item {
+                        val isCreditsFocused = focusedIndex == 6
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isCreditsFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isCreditsFocused) Color(0x3338BDF8) else Color(0x12888888))
+                                .border(
+                                    width = if (isCreditsFocused) 2.5.dp else 1.dp,
+                                    color = if (isCreditsFocused) FocusCyan else cardBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onOpenCredits() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = "ℹ️", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Créditos", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = "Agradecimientos y servicios", fontSize = 12.sp, color = subtextColor)
                             }
                             Text(text = "▶", color = subtextColor, fontSize = 16.sp)
                         }
@@ -3339,6 +3377,57 @@ fun ProvidersOverlay(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun CreditsOverlay(isDarkMode: Boolean, onDismiss: () -> Unit) {
+    val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val credits = listOf(
+        Triple("📺", "Watchmode", "Disponibilidad y enlaces de las plataformas de streaming"),
+        Triple("🎬", "TMDB", "Datos, carátulas y búsqueda de películas y series"),
+        Triple("🌦️", "Open-Meteo", "Predicción del tiempo"),
+        Triple("🔗", "Notion", "Sincronización de tareas, compra y calendario")
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xCC000000))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(13.dp),
+            modifier = Modifier
+                .fillMaxWidth(0.72f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
+                .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
+                .padding(28.dp)
+        ) {
+            Text(text = "Créditos", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = titleColor)
+            Text(text = "Gracias a los servicios que hacen posible la app:", fontSize = 13.sp, color = subtextColor)
+            credits.forEach { (emoji, name, desc) ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = emoji, fontSize = 24.sp)
+                    Column {
+                        Text(text = name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
+                        Text(text = desc, fontSize = 12.sp, color = subtextColor)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Family Launcher usa la API de TMDB pero no está respaldada ni certificada por TMDB. Disponibilidad de streaming por Watchmode.",
+                fontSize = 11.sp,
+                color = subtextColor
+            )
+            Text(text = "Pulsa Atrás para cerrar", fontSize = 11.sp, color = subtextColor)
         }
     }
 }

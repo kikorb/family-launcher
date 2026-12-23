@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
@@ -130,6 +131,7 @@ class MainActivity : ComponentActivity() {
     private val providersUiState = mutableStateOf<ProvidersUi?>(null)
     private val providersIndexState = mutableIntStateOf(0)
     private var providersJob: kotlinx.coroutines.Job? = null
+    private val creditsOpenState = mutableStateOf(false)
 
     private val screensaverVisibleState = mutableStateOf(false)
     private val screensaverIndexState = mutableIntStateOf(0)
@@ -384,6 +386,9 @@ class MainActivity : ComponentActivity() {
                 onOpenNotionSettings = { openNotionSettings() },
                 onSubmitNotionSettings = { ids, token -> saveNotionSettings(ids, token) },
                 onCancelNotionSettings = { notionSettingsState.value = null },
+                creditsOpen = creditsOpenState.value,
+                onOpenCredits = { creditsOpenState.value = true },
+                onDismissCredits = { creditsOpenState.value = false },
                 screensaverActive = screensaverVisibleState.value,
                 screensaverWallpapers = allWallpapers,
                 screensaverIndex = screensaverIndexState.intValue
@@ -885,12 +890,18 @@ class MainActivity : ComponentActivity() {
         providersJob?.cancel()
         providersJob = lifecycleScope.launch {
             val tmdbId = item.tmdbId ?: TmdbClient.search(item.title, isShow)?.firstOrNull()?.id ?: 0L
-            val providers = if (tmdbId > 0L) TmdbClient.watchProviders(tmdbId, isShow) else null
+            var providers: List<TmdbProvider>? = null
+            if (WatchmodeClient.enabled && tmdbId > 0L) {
+                providers = WatchmodeClient.sources(tmdbId, isShow)?.map { s ->
+                    TmdbProvider(id = s.id, name = s.name, logoUrl = "", kind = s.type, deepLink = s.deepLink)
+                }
+            }
+            if (providers == null && tmdbId > 0L) providers = TmdbClient.watchProviders(tmdbId, isShow)
             val ui = ProvidersUi(
                 title = item.title,
                 isShow = isShow,
                 providers = providers ?: emptyList(),
-                installedNames = providers?.map { it.name }?.filter { name -> findProviderApp(name) != null }?.toSet() ?: emptySet(),
+                installedNames = providers?.map { it.name }?.filter { findProviderApp(it) != null }?.toSet() ?: emptySet(),
                 loading = false,
                 failed = providers == null
             )
@@ -917,8 +928,23 @@ class MainActivity : ComponentActivity() {
             launchStreamingSearch(ui.title)
             return
         }
+        if (provider.deepLink.isNotBlank() && launchDeepLink(provider.deepLink)) return
         val app = findProviderApp(provider.name)
         if (app != null) launchAppPackage(app.packageName) else launchStreamingSearch(ui.title)
+    }
+
+    private fun launchDeepLink(link: String): Boolean {
+        try {
+            val intent = if (link.startsWith("intent://")) {
+                Intent.parseUri(link, Intent.URI_ANDROID_APP_SCHEME or Intent.URI_ALLOW_UNSAFE)
+            } else {
+                Intent(Intent.ACTION_VIEW, Uri.parse(link))
+            }
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return true
+        } catch (e: Exception) {
+            return false
+        }
     }
 
     private fun closeProviders() {
@@ -1119,6 +1145,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleBack() {
         when {
+            creditsOpenState.value -> creditsOpenState.value = false
             diceOverlayState.value != null -> diceOverlayState.value = null
             wallpaperSearchState.value != null -> closeWallpaperSearch()
             providersUiState.value != null -> closeProviders()
@@ -1168,6 +1195,8 @@ class MainActivity : ComponentActivity() {
             return true
         }
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+
+        if (creditsOpenState.value) return true
 
         if (diceOverlayState.value != null) {
             handleDiceKey(event.keyCode)
@@ -1289,17 +1318,17 @@ class MainActivity : ComponentActivity() {
         val items = allWallpapers
         val lastWallpaper = 10 + items.size - 1
         val idx = settingsIndexState.intValue
-        val inThemeCard = idx in 0..5
+        val inThemeCard = idx in 0..6
         val inChips = idx in 7..9
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> settingsIndexState.intValue = when {
-                inThemeCard -> if (idx > 0) idx - 1 else 5
+                inThemeCard -> if (idx > 0) idx - 1 else 6
                 inChips -> idx
                 idx == 10 -> 8
                 else -> idx - 1
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> settingsIndexState.intValue = when {
-                inThemeCard -> if (idx < 5) idx + 1 else 0
+                inThemeCard -> if (idx < 6) idx + 1 else 0
                 inChips -> 10
                 idx < lastWallpaper -> idx + 1
                 else -> idx
@@ -1320,6 +1349,7 @@ class MainActivity : ComponentActivity() {
                 3 -> syncNow(force = true)
                 4 -> openCityPicker()
                 5 -> openNotionSettings()
+                6 -> creditsOpenState.value = true
                 7 -> wallpapersEditModeState.value = !wallpapersEditModeState.value
                 8 -> entryFormState.value = EntryForm(EntryKind.WALLPAPER)
                 9 -> startVoice(VoiceInputMode.SearchWallpaper)
