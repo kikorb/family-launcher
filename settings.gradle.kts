@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "FamilyBoardTV"
 include(":app")
+include(":baselineprofile")

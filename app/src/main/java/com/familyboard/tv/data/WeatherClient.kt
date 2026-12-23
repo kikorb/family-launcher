@@ -5,16 +5,36 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 
 object WeatherClient {
     private val client = OkHttpClient()
-    private const val GRANADA_URL =
-        "https://api.open-meteo.com/v1/forecast?latitude=37.1773&longitude=-3.5986&current_weather=true&timezone=auto"
+    private const val HOURLY_LIMIT = 6
+    private val hourFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
 
-    suspend fun fetchGranadaWeather(): WeatherInfo = withContext(Dispatchers.IO) {
+    fun weatherEmoji(code: Int): String = when (code) {
+        0 -> "☀️"
+        1, 2, 3 -> "⛅"
+        45, 48 -> "🌫️"
+        51, 53, 55, 61, 63, 65 -> "🌦️"
+        80, 81, 82 -> "🌧️"
+        95, 96, 99 -> "⛈️"
+        else -> "☁️"
+    }
+
+    suspend fun fetchWeather(city: WeatherCity): WeatherInfo = withContext(Dispatchers.IO) {
         try {
-            val request = Request.Builder().url(GRANADA_URL).build()
+            val url = "https://api.open-meteo.com/v1/forecast" +
+                "?latitude=${city.latitude}&longitude=${city.longitude}" +
+                "&current_weather=true" +
+                "&hourly=temperature_2m,precipitation_probability,weathercode" +
+                "&forecast_days=1&timezone=auto"
+            val request = Request.Builder().url(url).build()
             client.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext fallback()
                 val body = resp.body?.string() ?: return@withContext fallback()
@@ -22,22 +42,53 @@ object WeatherClient {
                 val cur = json.getJSONObject("current_weather")
                 val temp = cur.getDouble("temperature").toInt()
                 val code = cur.getInt("weathercode")
-
-                val (condition, emoji) = when (code) {
-                    0 -> "Despejado" to "☀️"
-                    1, 2, 3 -> "Parcialmente nublado" to "⛅"
-                    45, 48 -> "Niebla" to "🌫️"
-                    51, 53, 55, 61, 63, 65 -> "Lluvia" to "🌦️"
-                    80, 81, 82 -> "Chubascos" to "🌧️"
-                    95, 96, 99 -> "Tormenta" to "⛈️"
-                    else -> "Nublado" to "☁️"
-                }
-                WeatherInfo(temp, condition, emoji)
+                val hourly = parseHourly(
+                    json.optJSONObject("hourly"),
+                    LocalDateTime.now().truncatedTo(ChronoUnit.HOURS),
+                    HOURLY_LIMIT
+                )
+                WeatherInfo(temp, weatherCondition(code), weatherEmoji(code), hourly)
             }
         } catch (e: Exception) {
             Log.w("FamilyBoardWeather", "weather fetch failed", e)
             fallback()
         }
+    }
+
+    fun parseHourly(
+        hourly: JSONObject?,
+        now: LocalDateTime,
+        limit: Int = HOURLY_LIMIT
+    ): List<HourForecast> {
+        if (hourly == null) return emptyList()
+        val times = hourly.optJSONArray("time") ?: return emptyList()
+        val temps = hourly.optJSONArray("temperature_2m")
+        val codes = hourly.optJSONArray("weathercode")
+        val probs = hourly.optJSONArray("precipitation_probability")
+        val nowStr = now.truncatedTo(ChronoUnit.HOURS).format(hourFormatter)
+        val start = (0 until times.length()).firstOrNull { times.getString(it) >= nowStr } ?: return emptyList()
+        return (start until minOf(start + limit, times.length())).mapNotNull { i ->
+            val time = times.getString(i)
+            val hour = time.substring(11, 13).toIntOrNull() ?: return@mapNotNull null
+            val tempRaw = temps?.optDouble(i, Double.NaN) ?: Double.NaN
+            if (tempRaw.isNaN()) return@mapNotNull null
+            HourForecast(
+                label = "%02dh".format(hour),
+                tempC = tempRaw.roundToInt(),
+                rainPct = probs?.optInt(i, 0) ?: 0,
+                iconEmoji = weatherEmoji(codes?.optInt(i, 0) ?: 0)
+            )
+        }
+    }
+
+    private fun weatherCondition(code: Int): String = when (code) {
+        0 -> "Despejado"
+        1, 2, 3 -> "Parcialmente nublado"
+        45, 48 -> "Niebla"
+        51, 53, 55, 61, 63, 65 -> "Lluvia"
+        80, 81, 82 -> "Chubascos"
+        95, 96, 99 -> "Tormenta"
+        else -> "Nublado"
     }
 
     private fun fallback() = WeatherInfo(15, "Parcialmente nublado", "⛅")

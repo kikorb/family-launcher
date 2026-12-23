@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -59,22 +61,26 @@ data class WatchState(
     val focusedColumn: Int = 0,
     val movieIndex: Int = 0,
     val showIndex: Int = 0,
-    val moviesEdit: Boolean = false,
-    val showsEdit: Boolean = false,
+    val focusedActionIndex: Int = 0,
     val whoOptions: List<String> = emptyList()
 )
 
 data class WatchActions(
-    val onToggleMovie: (Int) -> Unit = {},
-    val onToggleShow: (Int) -> Unit = {},
-    val onEditMovie: (Int) -> Unit = {},
-    val onEditShow: (Int) -> Unit = {},
-    val onToggleMoviesEdit: () -> Unit = {},
-    val onToggleShowsEdit: () -> Unit = {},
+    val onActionMovie: (Int, Int) -> Unit = { _, _ -> },
+    val onActionShow: (Int, Int) -> Unit = { _, _ -> },
+    val onDiceMovie: () -> Unit = {},
+    val onDiceShow: () -> Unit = {},
     val onDictateMovie: () -> Unit = {},
     val onDictateShow: () -> Unit = {},
     val onTypeMovie: () -> Unit = {},
     val onTypeShow: () -> Unit = {}
+)
+
+data class DiceOverlayUi(
+    val winner: WatchItem,
+    val isShow: Boolean,
+    val isRolling: Boolean = false,
+    val candidateTitle: String = ""
 )
 
 data class SearchUi(
@@ -96,7 +102,18 @@ fun HomeScreen(
     events: List<CalendarEvent>,
     todos: List<FamilyTask>,
     groceries: List<GroceryItem>,
+    changeBadge: ChangeBadge? = null,
+    onDismissChangeBadge: () -> Unit = {},
     weather: WeatherInfo,
+    weatherCity: String = "",
+    cityPickerOpen: Boolean = false,
+    cityPickerIndex: Int = 0,
+    onCityPick: (Int) -> Unit = {},
+    onDismissCityPicker: () -> Unit = {},
+    onOpenCityPicker: () -> Unit = {},
+    staleData: Boolean = false,
+    syncing: Boolean = false,
+    onSync: () -> Unit = {},
     activeSection: ActiveSection,
     onActiveSectionChange: (ActiveSection) -> Unit,
     centerFocus: CenterFocusArea,
@@ -108,8 +125,6 @@ fun HomeScreen(
     monthDayFocusedIndex: Int,
     monthOffset: Int = 0,
     onChangeMonth: (Int) -> Unit = {},
-    calendarEditMode: Boolean = false,
-    onToggleCalendarEdit: () -> Unit = {},
     listFocusedColumn: Int,
     taskFocusedIndex: Int,
     groceryFocusedIndex: Int,
@@ -142,8 +157,16 @@ fun HomeScreen(
     onToggleGroceriesEdit: () -> Unit = {},
     onEditTask: (Int) -> Unit = {},
     onEditGrocery: (Int) -> Unit = {},
+    listActionIndex: Int = 0,
+    onActionTask: (Int, Int) -> Unit = { _, _ -> },
+    onActionGrocery: (Int, Int) -> Unit = { _, _ -> },
     watch: WatchState = WatchState(),
     watchActions: WatchActions = WatchActions(),
+    diceOverlay: DiceOverlayUi? = null,
+    diceIndex: Int = 0,
+    onDiceWatch: () -> Unit = {},
+    onDiceReroll: () -> Unit = {},
+    onDismissDice: () -> Unit = {},
     search: SearchUi? = null,
     searchIndex: Int = 0,
     onSearchPick: (Int) -> Unit = {},
@@ -151,15 +174,23 @@ fun HomeScreen(
     onOpenCalendarChoice: (String) -> Unit = {},
     calendarChoiceDate: String? = null,
     calendarChoiceIndex: Int = 0,
+    calendarChoiceActionIndex: Int = 0,
     calendarChoiceEvents: List<CalendarEvent> = emptyList(),
-    onCalendarChoose: (Int) -> Unit = {},
+    onCalendarAction: (Int, Int) -> Unit = { _, _ -> },
     onDismissCalendarChoice: () -> Unit = {},
     entryForm: EntryForm? = null,
     taskWhoOptions: List<String> = emptyList(),
     groceryTypeOptions: List<String> = emptyList(),
     eventTypeOptions: List<String> = emptyList(),
-    onSubmitEntry: (String, String, Boolean) -> Unit = { _, _, _ -> },
-    onCancelEntry: () -> Unit = {}
+    onSubmitEntry: (String, String, Boolean, String?) -> Unit = { _, _, _, _ -> },
+    onCancelEntry: () -> Unit = {},
+    notionSettings: NotionSettingsUi? = null,
+    onOpenNotionSettings: () -> Unit = {},
+    onSubmitNotionSettings: (NotionDbIds, String) -> Unit = { _, _ -> },
+    onCancelNotionSettings: () -> Unit = {},
+    screensaverActive: Boolean = false,
+    screensaverWallpapers: List<WallpaperItem> = emptyList(),
+    screensaverIndex: Int = 0
 ) {
     val primaryTextColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val secondaryTextColor = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF475569)
@@ -203,9 +234,18 @@ fun HomeScreen(
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     WeekStrip(weather = weather, events = events, isDarkMode = isDarkMode)
+                    if (weather.hourly.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        HourlyStrip(hourly = weather.hourly, isDarkMode = isDarkMode)
+                    }
                 }
 
-                AmbientClockHero(textColor = primaryTextColor)
+                NextEventBanner(events = events, isDarkMode = isDarkMode)
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    AmbientClockHero(textColor = primaryTextColor)
+                    if (staleData) StaleDataBadge(isDarkMode = isDarkMode)
+                }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     RefinedFavoritesDock(
@@ -249,7 +289,10 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    changeBadge?.label()?.let {
+                        ChangesBadge(label = it, isDarkMode = isDarkMode, onDismiss = onDismissChangeBadge)
+                    }
                     CountBubble("📋", todos.count { !it.completed }, isDarkMode)
                     CountBubble("🛒", groceries.count { !it.completed }, isDarkMode)
                 }
@@ -278,6 +321,11 @@ fun HomeScreen(
                 currentWallpaper = currentWallpaper,
                 wallpapers = wallpapers,
                 wallpapersEditMode = wallpapersEditMode,
+                syncing = syncing,
+                onSync = onSync,
+                weatherCity = weatherCity,
+                onOpenCityPicker = onOpenCityPicker,
+                onOpenNotionSettings = onOpenNotionSettings,
                 onToggleDarkMode = onToggleDarkMode,
                 onWallpaperClick = onWallpaperClick,
                 onToggleWallpapersEdit = onToggleWallpapersEdit,
@@ -296,9 +344,7 @@ fun HomeScreen(
                 isDarkMode = isDarkMode,
                 focusedDay = monthDayFocusedIndex,
                 monthOffset = monthOffset,
-                editMode = calendarEditMode,
                 onChangeMonth = onChangeMonth,
-                onToggleEditMode = onToggleCalendarEdit,
                 onOpenCalendarChoice = onOpenCalendarChoice
             )
         }
@@ -315,18 +361,13 @@ fun HomeScreen(
                 focusedColumn = listFocusedColumn,
                 focusedTaskIndex = taskFocusedIndex,
                 focusedGroceryIndex = groceryFocusedIndex,
-                onToggleTask = onToggleTask,
-                onToggleGrocery = onToggleGrocery,
+                focusedActionIndex = listActionIndex,
+                onActionTask = onActionTask,
+                onActionGrocery = onActionGrocery,
                 onStartVoiceTask = onStartVoiceTask,
                 onStartVoiceGrocery = onStartVoiceGrocery,
                 onStartTextTask = onStartTextTask,
-                onStartTextGrocery = onStartTextGrocery,
-                tasksEditMode = tasksEditMode,
-                groceriesEditMode = groceriesEditMode,
-                onToggleTasksEdit = onToggleTasksEdit,
-                onToggleGroceriesEdit = onToggleGroceriesEdit,
-                onEditTask = onEditTask,
-                onEditGrocery = onEditGrocery
+                onStartTextGrocery = onStartTextGrocery
             )
         }
 
@@ -394,11 +435,21 @@ fun HomeScreen(
             CalendarChoiceOverlay(
                 dateStr = calendarChoiceDate,
                 events = calendarChoiceEvents,
-                editMode = calendarEditMode,
                 selectedIndex = calendarChoiceIndex,
+                actionIndex = calendarChoiceActionIndex,
                 isDarkMode = isDarkMode,
-                onChoose = onCalendarChoose,
+                onAction = onCalendarAction,
                 onDismiss = onDismissCalendarChoice
+            )
+        }
+
+        if (cityPickerOpen) {
+            CityPickerOverlay(
+                cities = WeatherCities.all,
+                selectedIndex = cityPickerIndex,
+                isDarkMode = isDarkMode,
+                onPick = onCityPick,
+                onDismiss = onDismissCityPicker
             )
         }
 
@@ -415,6 +466,15 @@ fun HomeScreen(
                 isDarkMode = isDarkMode,
                 onSubmit = onSubmitEntry,
                 onCancel = onCancelEntry
+            )
+        }
+
+        if (notionSettings != null) {
+            NotionSettingsOverlay(
+                ui = notionSettings,
+                isDarkMode = isDarkMode,
+                onSubmit = onSubmitNotionSettings,
+                onCancel = onCancelNotionSettings
             )
         }
 
@@ -437,6 +497,25 @@ fun HomeScreen(
                 onDismiss = onSearchDismiss
             )
         }
+
+        if (diceOverlay != null) {
+            DiceOverlay(
+                ui = diceOverlay,
+                focusedIndex = diceIndex,
+                isDarkMode = isDarkMode,
+                onWatch = onDiceWatch,
+                onReroll = onDiceReroll,
+                onDismiss = onDismissDice
+            )
+        }
+
+        ScreensaverLayer(
+            active = screensaverActive,
+            wallpapers = screensaverWallpapers,
+            startIndex = screensaverIndex,
+            weather = weather,
+            events = events
+        )
     }
 }
 
@@ -482,14 +561,15 @@ private fun OverlayButton(
 private fun CalendarChoiceOverlay(
     dateStr: String,
     events: List<CalendarEvent>,
-    editMode: Boolean,
     selectedIndex: Int,
+    actionIndex: Int,
     isDarkMode: Boolean,
-    onChoose: (Int) -> Unit,
+    onAction: (Int, Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val cardBorder = if (isDarkMode) Color(0x22FFFFFF) else Color(0x18000000)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -499,30 +579,184 @@ private fun CalendarChoiceOverlay(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .clip(RoundedCornerShape(24.dp))
                 .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
                 .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
-                .padding(horizontal = 48.dp, vertical = 28.dp)
+                .padding(horizontal = 40.dp, vertical = 24.dp)
         ) {
-            Text(text = if (editMode) "Editar evento" else "Nuevo evento", fontSize = 14.sp, color = subtextColor)
             Text(text = formatDateEs(dateStr), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = titleColor)
-            if (!editMode) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OverlayButton("🎤 Dictar", selectedIndex == 0, isDarkMode, { onChoose(0) })
-                    OverlayButton("⌨ Escribir", selectedIndex == 1, isDarkMode, { onChoose(1) })
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    events.forEachIndexed { i, ev ->
-                        OverlayButton(
-                            label = "✎ ${ev.title}" + (if (ev.type.isNotBlank()) "  ·  ${ev.type}" else "") + (if (ev.repeatsYearly) "  ↻" else ""),
-                            focused = selectedIndex == i + 2,
-                            isDarkMode = isDarkMode,
-                            onClick = { onChoose(i + 2) }
+            Text(
+                text = "◀ ▶ cambian la acción · ▲ ▼ cambian de fila · Atrás cierra",
+                fontSize = 12.sp,
+                color = subtextColor
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                OverlayButton("🎤 Dictar", selectedIndex == -2, isDarkMode, onClick = { onAction(-2, 0) })
+                OverlayButton("⌨ Escribir", selectedIndex == -1, isDarkMode, onClick = { onAction(-1, 0) })
+            }
+            events.forEachIndexed { index, ev ->
+                val isFocused = selectedIndex == index
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .scale(if (isFocused) 1.02f else 1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isFocused) Color(0x3338BDF8) else if (isDarkMode) Color(0x18FFFFFF) else Color(0xE8FFFFFF))
+                        .border(
+                            width = if (isFocused) 2.dp else 1.dp,
+                            color = if (isFocused) FocusCyan else cardBorder,
+                            shape = RoundedCornerShape(12.dp)
                         )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = eventEmoji(ev.type) + ev.title,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = titleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val detail = listOfNotNull(
+                            ev.time,
+                            ev.type.ifBlank { null },
+                            if (ev.repeatsYearly) "↻ cada año" else null
+                        ).joinToString("  ·  ")
+                        if (detail.isNotEmpty()) {
+                            Text(text = detail, fontSize = 12.sp, color = subtextColor, maxLines = 1)
+                        }
                     }
+                    if (isFocused) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ActionIconButton("✎", actionIndex == 0, isDarkMode) { onAction(index, 0) }
+                            ActionIconButton("✕", actionIndex == 1, isDarkMode, accentColor = Color(0xFFEF4444)) { onAction(index, 1) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CityPickerOverlay(
+    cities: List<WeatherCity>,
+    selectedIndex: Int,
+    isDarkMode: Boolean,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val cardBorder = if (isDarkMode) Color(0x22FFFFFF) else Color(0x18000000)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xAA000000))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
+                .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
+                .padding(horizontal = 40.dp, vertical = 24.dp)
+        ) {
+            Text(text = "🌦️ Ciudad del tiempo", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = titleColor)
+            Text(
+                text = "▲ ▼ cambian de ciudad · OK elige · Atrás cierra",
+                fontSize = 12.sp,
+                color = subtextColor
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                cities.forEachIndexed { index, city ->
+                    val isFocused = index == selectedIndex
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .scale(if (isFocused) 1.02f else 1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isFocused) Color(0x3338BDF8) else if (isDarkMode) Color(0x18FFFFFF) else Color(0xE8FFFFFF))
+                            .border(
+                                width = if (isFocused) 2.dp else 1.dp,
+                                color = if (isFocused) FocusCyan else cardBorder,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onPick(index) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = city.name,
+                            fontSize = 15.sp,
+                            fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isFocused) FocusCyan else titleColor
+                        )
+                        if (isFocused) {
+                            Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HourlyStrip(hourly: List<HourForecast>, isDarkMode: Boolean) {
+    val textColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val mutedColor = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF475569)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        hourly.forEach { hour ->
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isDarkMode) Color(0x990F172A) else Color(0xE6FFFFFF))
+                    .border(
+                        width = 1.dp,
+                        color = if (isDarkMode) Color(0x33FFFFFF) else Color(0x18000000),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = hour.label,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = mutedColor
+                )
+                Text(text = hour.iconEmoji, fontSize = 18.sp)
+                Text(
+                    text = "${hour.tempC}°",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
+                if (hour.rainPct >= 30) {
+                    Text(
+                        text = "💧${hour.rainPct}%",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isDarkMode) FocusCyan else Color(0xFF0369A1)
+                    )
                 }
             }
         }
@@ -535,12 +769,13 @@ private fun EntryFormOverlay(
     form: EntryForm,
     options: List<String>,
     isDarkMode: Boolean,
-    onSubmit: (String, String, Boolean) -> Unit,
+    onSubmit: (String, String, Boolean, String?) -> Unit,
     onCancel: () -> Unit
 ) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     var text by remember { mutableStateOf(form.initialText) }
+    var timeText by remember { mutableStateOf(form.initialTime ?: "") }
     var repeat by remember { mutableStateOf(form.initialRepeat) }
     var repeatTouched by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(form.initialOption) }
@@ -555,18 +790,24 @@ private fun EntryFormOverlay(
     val addRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val cancelRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val toggleRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val timeRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val stop = androidx.compose.ui.focus.FocusRequester.Cancel
-    val hasToggle = form.kind == EntryKind.EVENT
-    val belowChips = if (hasToggle) toggleRequester else addRequester
+    val isEvent = form.kind == EntryKind.EVENT
     val selectedChip = if (options.isNotEmpty()) chipRequesters[selected] else null
-    val aboveButtons = if (hasToggle) toggleRequester else (selectedChip ?: focusRequester)
+    val belowTitle = if (isEvent) timeRequester else (selectedChip ?: addRequester)
+    val belowChips = if (isEvent) toggleRequester else addRequester
+    val belowTime = selectedChip ?: toggleRequester
+    val aboveButtons = if (isEvent) toggleRequester else (selectedChip ?: focusRequester)
     val chipCount = if (options.isNotEmpty()) optionList.size else 0
-    val selectedChipPoint = if (chipCount > 0) 1 + optionList.indexOf(selected) else 0
-    val togglePoint = 1 + chipCount
+    val timePoint = if (isEvent) 1 else 0
+    val firstChipPoint = timePoint + 1
+    val lastChipPoint = timePoint + chipCount
+    val togglePoint = lastChipPoint + 1
     val addPoint = togglePoint + 1
     val cancelPoint = addPoint + 1
-    val belowButtonsPoint = if (hasToggle) togglePoint else addPoint
-    val aboveButtonsPoint = if (hasToggle) togglePoint else selectedChipPoint
+    val belowButtonsPoint = if (isEvent) togglePoint else addPoint
+    val aboveButtonsPoint = if (isEvent) togglePoint else firstChipPoint
+    val chipUpPoint = if (isEvent) timePoint else 0
     var focusPoint by remember { mutableStateOf(0) }
 
     val isEdit = form.editId != null
@@ -583,7 +824,7 @@ private fun EntryFormOverlay(
 
     fun submit() {
         val value = text.trim()
-        if (value.isNotEmpty()) onSubmit(value, selected, repeat && form.kind == EntryKind.EVENT) else onCancel()
+        if (value.isNotEmpty()) onSubmit(value, selected, repeat && isEvent, timeText) else onCancel()
     }
 
     LaunchedEffect(Unit) {
@@ -601,7 +842,8 @@ private fun EntryFormOverlay(
                 fun request(point: Int) {
                     when {
                         point == 0 -> focusRequester.requestFocus()
-                        point in 1 until togglePoint -> chipRequesters.getValue(optionList[point - 1]).requestFocus()
+                        point == timePoint && isEvent -> timeRequester.requestFocus()
+                        point in firstChipPoint..lastChipPoint -> chipRequesters.getValue(optionList[point - timePoint - 1]).requestFocus()
                         point == togglePoint -> toggleRequester.requestFocus()
                         point == addPoint -> addRequester.requestFocus()
                         point == cancelPoint -> cancelRequester.requestFocus()
@@ -609,24 +851,24 @@ private fun EntryFormOverlay(
                 }
                 when (native.keyCode) {
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN -> when (focusPoint) {
-                        0 -> request(if (chipCount > 0) selectedChipPoint else belowButtonsPoint)
-                        in 1 until togglePoint -> request(belowButtonsPoint)
+                        0, timePoint -> request(if (chipCount > 0) firstChipPoint else belowButtonsPoint)
+                        in firstChipPoint..lastChipPoint -> request(belowButtonsPoint)
                         togglePoint -> request(addPoint)
                         else -> {}
                     }
                     android.view.KeyEvent.KEYCODE_DPAD_UP -> when (focusPoint) {
-                        in 1 until togglePoint -> request(0)
-                        togglePoint -> request(selectedChipPoint)
+                        in firstChipPoint..lastChipPoint -> request(chipUpPoint)
+                        togglePoint -> request(if (chipCount > 0) timePoint + 1 + optionList.indexOf(selected) else chipUpPoint)
                         addPoint, cancelPoint -> request(aboveButtonsPoint)
                         else -> {}
                     }
                     android.view.KeyEvent.KEYCODE_DPAD_LEFT -> when (focusPoint) {
-                        in 2 until togglePoint -> request(focusPoint - 1)
+                        in (firstChipPoint + 1)..lastChipPoint -> request(focusPoint - 1)
                         cancelPoint -> request(addPoint)
                         else -> {}
                     }
                     android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> when (focusPoint) {
-                        in 1 until togglePoint - 1 -> request(focusPoint + 1)
+                        in firstChipPoint..(lastChipPoint - 1) -> request(focusPoint + 1)
                         addPoint -> request(cancelPoint)
                         else -> {}
                     }
@@ -660,12 +902,12 @@ private fun EntryFormOverlay(
                 ),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onNext = {
                     keyboard?.hide()
-                    (selectedChip ?: belowChips).requestFocus()
+                    belowTitle.requestFocus()
                 }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusProperties {
-                        down = selectedChip ?: belowChips
+                        down = belowTitle
                         up = stop
                         left = stop
                         right = stop
@@ -692,6 +934,49 @@ private fun EntryFormOverlay(
                 }
             )
 
+            if (isEvent) {
+                Text(text = "Hora (opcional)", fontSize = 13.sp, color = subtextColor, fontWeight = FontWeight.Medium)
+                var timeFocused by remember { mutableStateOf(false) }
+                androidx.compose.foundation.text.BasicTextField(
+                    value = timeText,
+                    onValueChange = { timeText = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = titleColor, fontSize = 18.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(FocusCyan),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Next
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onNext = {
+                        keyboard?.hide()
+                        belowTime.requestFocus()
+                    }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(timeRequester)
+                        .focusProperties {
+                            up = focusRequester
+                            down = belowTime
+                            left = stop
+                            right = stop
+                        }
+                        .onFocusChanged { timeFocused = it.isFocused; if (it.isFocused) focusPoint = timePoint }
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isDarkMode) Color(0x22FFFFFF) else Color(0x0F000000))
+                        .border(
+                            width = if (timeFocused) 2.5.dp else 1.dp,
+                            color = if (timeFocused) FocusCyan else subtextColor,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        Box {
+                            if (timeText.isEmpty()) Text(text = "HH:MM", fontSize = 18.sp, color = subtextColor)
+                            inner()
+                        }
+                    }
+                )
+            }
+
             if (options.isNotEmpty()) {
                 Text(text = optionLabel, fontSize = 13.sp, color = subtextColor, fontWeight = FontWeight.Medium)
                 FlowRow(
@@ -707,10 +992,10 @@ private fun EntryFormOverlay(
                                 .focusProperties {
                                     left = if (index > 0) chipRequesters.getValue(optionList[index - 1]) else stop
                                     right = if (index < optionList.lastIndex) chipRequesters.getValue(optionList[index + 1]) else stop
-                                    up = focusRequester
+                                    up = if (isEvent) timeRequester else focusRequester
                                     down = belowChips
                                 }
-                                .onFocusChanged { chipFocused = it.isFocused; if (it.isFocused) focusPoint = 1 + index }
+                                .onFocusChanged { chipFocused = it.isFocused; if (it.isFocused) focusPoint = timePoint + 1 + index }
                                 .clip(RoundedCornerShape(50.dp))
                                 .background(
                                     if (chipFocused) FocusCyan
@@ -747,7 +1032,7 @@ private fun EntryFormOverlay(
                     modifier = Modifier
                         .focusRequester(toggleRequester)
                         .focusProperties {
-                            up = selectedChip ?: focusRequester
+                            up = selectedChip ?: timeRequester
                             down = addRequester
                             left = stop
                             right = stop
@@ -820,6 +1105,138 @@ private fun EntryFormOverlay(
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun NotionSettingsOverlay(
+    ui: NotionSettingsUi,
+    isDarkMode: Boolean,
+    onSubmit: (NotionDbIds, String) -> Unit,
+    onCancel: () -> Unit
+) {
+    val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val labels = listOf(
+        "Token de la integración",
+        "Base de datos: Calendario",
+        "Base de datos: Tareas",
+        "Base de datos: Compra",
+        "Base de datos: Películas",
+        "Base de datos: Series"
+    )
+    val values = remember(ui) {
+        mutableStateListOf(ui.token, ui.ids.calendar, ui.ids.todos, ui.ids.shopping, ui.ids.movies, ui.ids.shows)
+    }
+    val requesters = remember(labels.size) { List(labels.size) { androidx.compose.ui.focus.FocusRequester() } }
+    val saveRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val cancelRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    var saveFocused by remember { mutableStateOf(false) }
+    var cancelFocused by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val stop = androidx.compose.ui.focus.FocusRequester.Cancel
+
+    LaunchedEffect(Unit) {
+        requesters.first().requestFocus()
+        keyboard?.show()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xCC000000)),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .padding(top = 24.dp)
+                .fillMaxWidth(0.78f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
+                .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
+                .padding(20.dp)
+        ) {
+            Text(text = "🔗 Bases de Notion", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = titleColor)
+            Text(
+                text = "Pega o escribe cada ID. Un campo vacío conserva su valor actual. ▲ ▼ cambian de campo",
+                fontSize = 12.sp,
+                color = subtextColor
+            )
+            labels.forEachIndexed { index, label ->
+                var fieldFocused by remember { mutableStateOf(false) }
+                Text(text = label, fontSize = 12.sp, color = subtextColor, fontWeight = FontWeight.Medium)
+                androidx.compose.foundation.text.BasicTextField(
+                    value = values[index],
+                    onValueChange = { values[index] = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = titleColor, fontSize = 17.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(FocusCyan),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Next
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(requesters[index])
+                        .focusProperties {
+                            up = if (index > 0) requesters[index - 1] else stop
+                            down = if (index < labels.lastIndex) requesters[index + 1] else saveRequester
+                            left = stop
+                            right = stop
+                        }
+                        .onFocusChanged {
+                            fieldFocused = it.isFocused
+                            if (!it.isFocused) keyboard?.hide()
+                        }
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isDarkMode) Color(0x22FFFFFF) else Color(0x0F000000))
+                        .border(
+                            width = if (fieldFocused) 2.5.dp else 1.dp,
+                            color = if (fieldFocused) FocusCyan else subtextColor,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                OverlayButton(
+                    label = "✓ Guardar",
+                    focused = saveFocused,
+                    isDarkMode = isDarkMode,
+                    onClick = {
+                        onSubmit(
+                            NotionDbIds.normalized(values[1], values[2], values[3], values[4], values[5]),
+                            values[0]
+                        )
+                    },
+                    modifier = Modifier
+                        .focusRequester(saveRequester)
+                        .focusProperties {
+                            up = requesters[labels.lastIndex]
+                            down = stop
+                            left = stop
+                            right = cancelRequester
+                        }
+                        .onFocusChanged { saveFocused = it.isFocused }
+                )
+                OverlayButton(
+                    label = "✕ Cancelar",
+                    focused = cancelFocused,
+                    isDarkMode = isDarkMode,
+                    onClick = onCancel,
+                    modifier = Modifier
+                        .focusRequester(cancelRequester)
+                        .focusProperties {
+                            up = requesters[labels.lastIndex]
+                            down = stop
+                            left = saveRequester
+                            right = stop
+                        }
+                        .onFocusChanged { cancelFocused = it.isFocused }
+                )
+            }
+        }
+    }
+}
+
 // -----------------------------------------------------------------------------
 // HOME PIECES: WEEK STRIP, DOCK, EDGE ARROWS, COUNT BUBBLES, CLOCK
 // -----------------------------------------------------------------------------
@@ -854,7 +1271,9 @@ private fun EventChip(event: CalendarEvent, isDarkMode: Boolean, compact: Boolea
             .padding(horizontal = 6.dp, vertical = if (compact) 1.dp else 3.dp)
     ) {
         Text(
-            text = (if (compact) "" else eventEmoji(event.type)) + event.title,
+            text = (if (compact) "" else eventEmoji(event.type)) +
+                (event.time?.let { "$it " } ?: "") +
+                event.title,
             fontSize = if (compact) 9.sp else 10.sp,
             lineHeight = if (compact) 11.sp else 12.sp,
             fontWeight = FontWeight.SemiBold,
@@ -940,7 +1359,7 @@ fun WeekStrip(weather: WeatherInfo, events: List<CalendarEvent>, isDarkMode: Boo
                 dayLabel = if (offset == 0) "HOY" else sdfDayName.format(dayCal.time).uppercase().take(3),
                 dayNum = dayCal.get(Calendar.DAY_OF_MONTH),
                 isToday = offset == 0,
-                events = eventsSnapshot.filter { it.occursOn(dateStr) }
+                events = eventsSnapshot.orderedForDay(dateStr)
             )
         }
     }
@@ -1118,6 +1537,85 @@ fun AmbientClockHero(textColor: Color) {
     }
 }
 
+@Composable
+private fun StaleDataBadge(isDarkMode: Boolean) {
+    val textColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    Text(
+        text = "sin conexión",
+        color = textColor,
+        fontSize = 12.sp,
+        modifier = Modifier
+            .padding(top = 6.dp)
+            .background(
+                color = if (isDarkMode) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.06f),
+                shape = RoundedCornerShape(10.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 3.dp)
+    )
+}
+
+@Composable
+private fun ChangesBadge(label: String, isDarkMode: Boolean, onDismiss: () -> Unit) {
+    Text(
+        text = label,
+        color = if (isDarkMode) Color.White else Color(0xFF0F172A),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                color = if (isDarkMode) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+            )
+            .clickable(onClick = onDismiss)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    )
+}
+
+@Composable
+private fun NextEventBanner(events: List<CalendarEvent>, isDarkMode: Boolean) {
+    var now by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            now = Date()
+        }
+    }
+    val dayFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    val today = dayFormat.format(now)
+    val tomorrow = dayFormat.format(Calendar.getInstance().apply { time = now; add(Calendar.DAY_OF_YEAR, 1) }.time)
+    val next = events.nextUpcomingEvent(today, SimpleDateFormat("HH:mm", Locale.getDefault()).format(now))
+        ?: return
+    val accent = eventAccent(next.event.type)
+    val dayLabel = when (next.dateStr) {
+        today -> "Hoy"
+        tomorrow -> "Mañana"
+        else -> formatDateEs(next.dateStr)
+    }
+    val timeLabel = next.event.time?.let { " a las $it" } ?: ""
+    val emoji = eventEmoji(next.event.type).ifBlank { "⏰" }.trim()
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(accent.copy(alpha = if (isDarkMode) 0.45f else 0.30f))
+            .border(1.5.dp, accent, RoundedCornerShape(16.dp))
+            .padding(horizontal = 22.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(text = emoji, fontSize = 20.sp)
+        Text(
+            text = "Próximo: ${next.event.title} · $dayLabel$timeLabel",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (isDarkMode) Color.White else Color(0xFF0F172A),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 // -----------------------------------------------------------------------------
 // DRAWER 1 (LEFT ◀): SETTINGS & PERSONALIZATION (THEME & WALLPAPERS)
 // -----------------------------------------------------------------------------
@@ -1129,6 +1627,11 @@ fun SettingsWallpaperScreen(
     currentWallpaper: String,
     wallpapers: List<WallpaperItem>,
     wallpapersEditMode: Boolean,
+    syncing: Boolean,
+    onSync: () -> Unit,
+    weatherCity: String,
+    onOpenCityPicker: () -> Unit,
+    onOpenNotionSettings: () -> Unit,
     onToggleDarkMode: () -> Unit,
     onWallpaperClick: (WallpaperItem) -> Unit,
     onToggleWallpapersEdit: () -> Unit,
@@ -1140,6 +1643,10 @@ fun SettingsWallpaperScreen(
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     val cardBg = if (isDarkMode) Color(0x14FFFFFF) else Color(0xD9FFFFFF)
     val cardBorder = if (isDarkMode) Color(0x22FFFFFF) else Color(0x18000000)
+    val leftListState = rememberLazyListState()
+    LaunchedEffect(focusedIndex) {
+        if (focusedIndex in 0..5) leftListState.ensureVisible(focusedIndex + if (focusedIndex >= 2) 1 else 0)
+    }
 
     Column(
         modifier = Modifier
@@ -1173,98 +1680,194 @@ fun SettingsWallpaperScreen(
                     .padding(24.dp)
             ) {
                 Text(text = "🌓 Modo de Color", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Option 0: Dark mode
-                val isDarkFocused = focusedIndex == 0
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .scale(if (isDarkFocused) 1.03f else 1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isDarkFocused) Color(0x3338BDF8) else if (isDarkMode) Color(0x180284C7) else Color(0x0A000000))
-                        .border(
-                            width = if (isDarkFocused) 2.5.dp else if (isDarkMode) 1.5.dp else 1.dp,
-                            color = if (isDarkFocused) FocusCyan else if (isDarkMode) Color(0xFF0284C7) else Color(0x18000000),
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .clickable { if (!isDarkMode) onToggleDarkMode() }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                LazyColumn(
+                    state = leftListState,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(text = "🌙", fontSize = 24.sp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "Modo Oscuro", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                        Text(text = "Ideal para noche y fondos oscuros", fontSize = 12.sp, color = subtextColor)
-                    }
-                    if (isDarkMode) {
-                        Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Option 1: Light mode
-                val isLightFocused = focusedIndex == 1
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .scale(if (isLightFocused) 1.03f else 1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isLightFocused) Color(0x3338BDF8) else if (!isDarkMode) Color(0x180284C7) else Color(0x0A000000))
-                        .border(
-                            width = if (isLightFocused) 2.5.dp else if (!isDarkMode) 1.5.dp else 1.dp,
-                            color = if (isLightFocused) FocusCyan else if (!isDarkMode) Color(0xFF0284C7) else Color(0x18000000),
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .clickable { if (isDarkMode) onToggleDarkMode() }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(text = "☀️", fontSize = 24.sp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "Modo Claro", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                        Text(text = "Alto contraste para fondos iluminados", fontSize = 12.sp, color = subtextColor)
-                    }
-                    if (!isDarkMode) {
-                        Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Option 2: Direct Shortcut to Android TV Settings
-                val isSettingsFocused = focusedIndex == 2
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .scale(if (isSettingsFocused) 1.03f else 1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSettingsFocused) Color(0x3338BDF8) else Color(0x12888888))
-                        .border(
-                            width = if (isSettingsFocused) 2.5.dp else 1.dp,
-                            color = if (isSettingsFocused) FocusCyan else cardBorder,
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .clickable {
-                            try {
-                                context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                })
-                            } catch (e: Exception) {}
+                    item {
+                        val isDarkFocused = focusedIndex == 0
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isDarkFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isDarkFocused) Color(0x3338BDF8) else if (isDarkMode) Color(0x180284C7) else Color(0x0A000000))
+                                .border(
+                                    width = if (isDarkFocused) 2.5.dp else if (isDarkMode) 1.5.dp else 1.dp,
+                                    color = if (isDarkFocused) FocusCyan else if (isDarkMode) Color(0xFF0284C7) else Color(0x18000000),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { if (!isDarkMode) onToggleDarkMode() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = "🌙", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Modo Oscuro", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = "Ideal para noche y fondos oscuros", fontSize = 12.sp, color = subtextColor)
+                            }
+                            if (isDarkMode) {
+                                Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            }
                         }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(text = "⚙️", fontSize = 24.sp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "Ajustes de TV", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                        Text(text = "WiFi, Pantalla, Sonido y Sistema Android", fontSize = 12.sp, color = subtextColor)
                     }
-                    Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+
+                    item {
+                        val isLightFocused = focusedIndex == 1
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isLightFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isLightFocused) Color(0x3338BDF8) else if (!isDarkMode) Color(0x180284C7) else Color(0x0A000000))
+                                .border(
+                                    width = if (isLightFocused) 2.5.dp else if (!isDarkMode) 1.5.dp else 1.dp,
+                                    color = if (isLightFocused) FocusCyan else if (!isDarkMode) Color(0xFF0284C7) else Color(0x18000000),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { if (isDarkMode) onToggleDarkMode() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = "☀️", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Modo Claro", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = "Alto contraste para fondos iluminados", fontSize = 12.sp, color = subtextColor)
+                            }
+                            if (!isDarkMode) {
+                                Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            }
+                        }
+                    }
+
+                    item { Spacer(modifier = Modifier.height(12.dp)) }
+
+                    item {
+                        val isSettingsFocused = focusedIndex == 2
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isSettingsFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSettingsFocused) Color(0x3338BDF8) else Color(0x12888888))
+                                .border(
+                                    width = if (isSettingsFocused) 2.5.dp else 1.dp,
+                                    color = if (isSettingsFocused) FocusCyan else cardBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable {
+                                    try {
+                                        context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        })
+                                    } catch (e: Exception) {}
+                                }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = "⚙️", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Ajustes de TV", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = "WiFi, Pantalla, Sonido y Sistema Android", fontSize = 12.sp, color = subtextColor)
+                            }
+                            Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+                        }
+                    }
+
+                    item {
+                        val isSyncFocused = focusedIndex == 3
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isSyncFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSyncFocused) Color(0x3338BDF8) else Color(0x12888888))
+                                .border(
+                                    width = if (isSyncFocused) 2.5.dp else 1.dp,
+                                    color = if (isSyncFocused) FocusCyan else cardBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onSync() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = if (syncing) "⏳" else "🔄", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Sincronizar", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(
+                                    text = if (syncing) "Sincronizando…" else "Traer los datos de Notion ahora",
+                                    fontSize = 12.sp,
+                                    color = subtextColor
+                                )
+                            }
+                            Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+                        }
+                    }
+
+                    item {
+                        val isCityFocused = focusedIndex == 4
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isCityFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isCityFocused) Color(0x3338BDF8) else Color(0x12888888))
+                                .border(
+                                    width = if (isCityFocused) 2.5.dp else 1.dp,
+                                    color = if (isCityFocused) FocusCyan else cardBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onOpenCityPicker() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = "🌦️", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Ciudad del tiempo", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(
+                                    text = "Tiempo de $weatherCity",
+                                    fontSize = 12.sp,
+                                    color = subtextColor
+                                )
+                            }
+                            Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+                        }
+                    }
+
+                    item {
+                        val isNotionFocused = focusedIndex == 5
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .scale(if (isNotionFocused) 1.03f else 1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isNotionFocused) Color(0x3338BDF8) else Color(0x12888888))
+                                .border(
+                                    width = if (isNotionFocused) 2.5.dp else 1.dp,
+                                    color = if (isNotionFocused) FocusCyan else cardBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onOpenNotionSettings() }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(text = "🔗", fontSize = 24.sp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = "Bases de Notion", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = "IDs de las bases de datos y token", fontSize = 12.sp, color = subtextColor)
+                            }
+                            Text(text = "▶", color = subtextColor, fontSize = 16.sp)
+                        }
+                    }
                 }
             }
 
@@ -1521,16 +2124,13 @@ fun MonthCalendarScreen(
     isDarkMode: Boolean,
     focusedDay: Int,
     monthOffset: Int = 0,
-    editMode: Boolean = false,
     onChangeMonth: (Int) -> Unit = {},
-    onToggleEditMode: () -> Unit = {},
     onOpenCalendarChoice: (String) -> Unit = {}
 ) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     val cardBg = if (isDarkMode) Color(0x14FFFFFF) else Color(0xD9FFFFFF)
     val cardBorder = if (isDarkMode) Color(0x22FFFFFF) else Color(0x18000000)
-    val amber = Color(0xFFFBBF24)
 
     val now = remember(monthOffset) {
         Calendar.getInstance().apply {
@@ -1569,18 +2169,6 @@ fun MonthCalendarScreen(
                     textAlign = TextAlign.Center
                 )
                 MonthArrow("▶", focusedDay == -1, isDarkMode, titleColor) { onChangeMonth(1) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (editMode) Text(text = "Pulsa OK sobre un día para editar sus eventos", fontSize = 12.sp, color = amber)
-                HeaderChip(
-                    label = if (editMode) "✓ Listo" else "✎ Editar",
-                    focused = focusedDay == -2,
-                    isDarkMode = isDarkMode,
-                    titleColor = titleColor,
-                    cardBorder = cardBorder,
-                    active = editMode,
-                    onClick = onToggleEditMode
-                )
             }
         }
 
@@ -1624,7 +2212,7 @@ fun MonthCalendarScreen(
                             continue
                         }
                         val dateStr = "%04d-%02d-%02d".format(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, day)
-                        val dayEvents = events.filter { it.occursOn(dateStr) }
+                        val dayEvents = events.orderedForDay(dateStr)
                         val isFocused = day == focusedDay
                         val isToday = day == todayNum
                         val overflow = dayEvents.size > 4
@@ -1642,7 +2230,7 @@ fun MonthCalendarScreen(
                                 )
                                 .border(
                                     width = if (isFocused) 2.5.dp else if (isToday) 1.5.dp else 1.dp,
-                                    color = if (isFocused) FocusCyan else if (isToday) FocusCyan.copy(alpha = 0.6f) else if (editMode && dayEvents.isNotEmpty()) amber else cardBorder,
+                                    color = if (isFocused) FocusCyan else if (isToday) FocusCyan.copy(alpha = 0.6f) else cardBorder,
                                     shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable { onOpenCalendarChoice(dateStr) }
@@ -1682,13 +2270,113 @@ fun MonthCalendarScreen(
 // DRAWER 3 (RIGHT ▶): FAMILY TO-DO & GROCERY LISTS (7-DAY FILTER)
 // -----------------------------------------------------------------------------
 
+@Composable
+fun PgBadge(pg: String, modifier: Modifier = Modifier) {
+    val clean = pg.lowercase().filter { it.isLetterOrDigit() }
+    val (bgColor, textColor, borderColor) = when {
+        clean in setOf("g", "tp", "a", "tvy", "tvg") -> Triple(Color(0x3310B981), Color(0xFF34D399), Color(0xFF10B981))
+        clean in setOf("pg", "7", "plus7", "tvpg") -> Triple(Color(0x333B82F6), Color(0xFF60A5FA), Color(0xFF3B82F6))
+        clean in setOf("pg13", "12", "plus12", "13") -> Triple(Color(0x33F59E0B), Color(0xFFFBBF24), Color(0xFFF59E0B))
+        clean in setOf("tv14", "14", "16", "plus16") -> Triple(Color(0x33F97316), Color(0xFFFB923C), Color(0xFFF97316))
+        clean in setOf("r", "18", "plus18", "tvma", "nc17") -> Triple(Color(0x33EF4444), Color(0xFFF87171), Color(0xFFEF4444))
+        else -> Triple(Color(0x333B82F6), Color(0xFF60A5FA), Color(0xFF3B82F6))
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(bgColor)
+            .border(1.dp, borderColor.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = pg.ifBlank { "PG" },
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = textColor
+        )
+    }
+}
+
+@Composable
+private fun ActionIconButton(
+    icon: String,
+    focused: Boolean,
+    isDarkMode: Boolean,
+    accentColor: Color = FocusCyan,
+    activeColor: Color? = null,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .scale(if (focused) 1.15f else 1f)
+            .clip(CircleShape)
+            .background(
+                if (focused) accentColor
+                else activeColor?.copy(alpha = 0.25f) ?: if (isDarkMode) Color(0x33FFFFFF) else Color(0x18000000)
+            )
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) accentColor else activeColor ?: if (isDarkMode) Color(0x44FFFFFF) else Color(0x22000000),
+                shape = CircleShape
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = icon,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (focused) Color.Black else activeColor ?: if (isDarkMode) Color.White else Color(0xFF0F172A)
+        )
+    }
+}
+
+@Composable
+private fun HeaderActionBtn(
+    icon: String,
+    text: String,
+    focused: Boolean,
+    isDarkMode: Boolean,
+    titleColor: Color,
+    cardBorder: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .scale(if (focused) 1.06f else 1f)
+            .clip(RoundedCornerShape(50.dp))
+            .background(if (focused) FocusCyan else if (isDarkMode) Color(0x33FFFFFF) else Color(0x18000000))
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) FocusCyan else cardBorder,
+                shape = RoundedCornerShape(50.dp)
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(text = icon, fontSize = 13.sp)
+        Text(
+            text = text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (focused) Color.Black else titleColor
+        )
+    }
+}
+
 private data class ListRowData(
+    val id: String,
     val text: String,
     val completed: Boolean,
     val trailing: String,
     val trailingColor: Color,
     val posterUrl: String? = null,
-    val detail: String = ""
+    val detail: String = "",
+    val pg: String? = null
 )
 
 @Composable
@@ -1737,23 +2425,22 @@ private fun ListCard(
     rows: List<ListRowData>,
     columnFocused: Boolean,
     focusedIndex: Int,
-    editMode: Boolean,
+    focusedActionIndex: Int,
+    hasDice: Boolean = false,
     isDarkMode: Boolean,
-    onToggle: (Int) -> Unit,
-    onEdit: (Int) -> Unit,
-    onToggleEditMode: () -> Unit,
+    onDice: () -> Unit = {},
+    onType: () -> Unit,
     onDictate: () -> Unit,
-    onType: () -> Unit
+    onRowAction: (Int, Int) -> Unit
 ) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     val cardBg = if (isDarkMode) Color(0x14FFFFFF) else Color(0xD9FFFFFF)
     val cardBorder = if (isDarkMode) Color(0x22FFFFFF) else Color(0x18000000)
-    val amber = Color(0xFFFBBF24)
     val listState = rememberLazyListState()
 
     LaunchedEffect(focusedIndex, columnFocused, rows.size) {
-        if (columnFocused) listState.ensureVisible(focusedIndex)
+        if (columnFocused && focusedIndex >= 0) listState.ensureVisible(focusedIndex)
     }
 
     Column(
@@ -1767,27 +2454,50 @@ private fun ListCard(
             )
             .padding(18.dp)
     ) {
-        Text(text = title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
-        Text(
-            text = if (editMode) "Pulsa OK sobre un elemento para editarlo" else subtitle,
-            fontSize = 12.sp,
-            color = if (editMode) amber else subtextColor
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            HeaderChip(
-                label = if (editMode) "✓ Listo" else "✎ Editar",
-                focused = columnFocused && focusedIndex == -3,
-                isDarkMode = isDarkMode,
-                titleColor = titleColor,
-                cardBorder = cardBorder,
-                active = editMode,
-                onClick = onToggleEditMode
-            )
-            HeaderChip("⌨ Añadir", columnFocused && focusedIndex == -2, isDarkMode, titleColor, cardBorder, onClick = onType)
-            HeaderChip("🎤 Dictar", columnFocused && focusedIndex == -1, isDarkMode, titleColor, cardBorder, onClick = onDictate)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(text = title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
+                Text(text = subtitle, fontSize = 12.sp, color = subtextColor)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (hasDice) {
+                    HeaderActionBtn(
+                        icon = "🎲",
+                        text = "Elegir",
+                        focused = columnFocused && focusedIndex == -3,
+                        isDarkMode = isDarkMode,
+                        titleColor = titleColor,
+                        cardBorder = cardBorder,
+                        onClick = onDice
+                    )
+                }
+                HeaderActionBtn(
+                    icon = "+",
+                    text = "Añadir",
+                    focused = columnFocused && focusedIndex == -2,
+                    isDarkMode = isDarkMode,
+                    titleColor = titleColor,
+                    cardBorder = cardBorder,
+                    onClick = onType
+                )
+                HeaderActionBtn(
+                    icon = "🎤",
+                    text = "Dictar",
+                    focused = columnFocused && focusedIndex == -1,
+                    isDarkMode = isDarkMode,
+                    titleColor = titleColor,
+                    cardBorder = cardBorder,
+                    onClick = onDictate
+                )
+            }
         }
+
         Spacer(modifier = Modifier.height(12.dp))
+
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f),
@@ -1800,15 +2510,14 @@ private fun ListCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .scale(if (isItemFocused) 1.02f else 1f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(if (isItemFocused) Color(0x3338BDF8) else if (isDarkMode) Color(0x18FFFFFF) else Color(0xE8FFFFFF))
                         .border(
-                            width = if (isItemFocused) 2.dp else if (editMode) 1.5.dp else 1.dp,
-                            color = if (isItemFocused) FocusCyan else if (editMode) amber else cardBorder,
-                            shape = RoundedCornerShape(10.dp)
+                            width = if (isItemFocused) 2.dp else 1.dp,
+                            color = if (isItemFocused) FocusCyan else cardBorder,
+                            shape = RoundedCornerShape(12.dp)
                         )
-                        .clickable { if (editMode) onEdit(index) else onToggle(index) }
-                        .padding(if (row.posterUrl != null) 8.dp else 12.dp),
+                        .padding(if (row.posterUrl != null) 8.dp else 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -1832,27 +2541,101 @@ private fun ListCard(
                             }
                         }
                     }
+
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${if (row.completed) "☑" else "○"} ${row.text}",
-                            fontSize = 15.sp,
-                            color = if (row.completed) subtextColor else titleColor,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (row.posterUrl == null) {
+                                Text(
+                                    text = if (row.completed) "☑" else "○",
+                                    fontSize = 16.sp,
+                                    color = if (row.completed) subtextColor else FocusCyan
+                                )
+                            }
+                            Text(
+                                text = row.text,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (row.completed) subtextColor else titleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (row.pg != null) {
+                                PgBadge(pg = row.pg)
+                            }
+                        }
                         if (row.detail.isNotEmpty()) {
                             Text(text = row.detail, fontSize = 12.sp, color = subtextColor, maxLines = 1)
                         }
                     }
-                    if (editMode) {
-                        Text(text = "✎", fontSize = 16.sp, color = amber)
-                    } else if (row.trailing.isNotBlank()) {
-                        Text(
-                            text = row.trailing,
-                            fontSize = 12.sp,
-                            color = row.trailingColor,
-                            fontWeight = FontWeight.Medium
-                        )
+
+                    if (isItemFocused) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (row.posterUrl != null) {
+                                ActionIconButton(
+                                    icon = "▶",
+                                    focused = focusedActionIndex == 0,
+                                    isDarkMode = isDarkMode,
+                                    onClick = { onRowAction(index, 0) }
+                                )
+                                ActionIconButton(
+                                    icon = if (row.completed) "✓" else "👁",
+                                    focused = focusedActionIndex == 1,
+                                    isDarkMode = isDarkMode,
+                                    activeColor = if (row.completed) Color(0xFF10B981) else null,
+                                    onClick = { onRowAction(index, 1) }
+                                )
+                                ActionIconButton(
+                                    icon = "✎",
+                                    focused = focusedActionIndex == 2,
+                                    isDarkMode = isDarkMode,
+                                    onClick = { onRowAction(index, 2) }
+                                )
+                                ActionIconButton(
+                                    icon = "✕",
+                                    focused = focusedActionIndex == 3,
+                                    isDarkMode = isDarkMode,
+                                    accentColor = Color(0xFFEF4444),
+                                    onClick = { onRowAction(index, 3) }
+                                )
+                            } else {
+                                ActionIconButton(
+                                    icon = if (row.completed) "✓" else "○",
+                                    focused = focusedActionIndex == 0,
+                                    isDarkMode = isDarkMode,
+                                    activeColor = if (row.completed) Color(0xFF10B981) else null,
+                                    onClick = { onRowAction(index, 0) }
+                                )
+                                ActionIconButton(
+                                    icon = "✎",
+                                    focused = focusedActionIndex == 1,
+                                    isDarkMode = isDarkMode,
+                                    onClick = { onRowAction(index, 1) }
+                                )
+                                ActionIconButton(
+                                    icon = "✕",
+                                    focused = focusedActionIndex == 2,
+                                    isDarkMode = isDarkMode,
+                                    accentColor = Color(0xFFEF4444),
+                                    onClick = { onRowAction(index, 2) }
+                                )
+                            }
+                        }
+                    } else {
+                        if (row.trailing.isNotBlank()) {
+                            Text(
+                                text = row.trailing,
+                                fontSize = 12.sp,
+                                color = row.trailingColor,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
             }
@@ -1868,18 +2651,13 @@ fun FamilyListsScreen(
     focusedColumn: Int,
     focusedTaskIndex: Int,
     focusedGroceryIndex: Int,
-    onToggleTask: (Int) -> Unit,
-    onToggleGrocery: (Int) -> Unit,
+    focusedActionIndex: Int = 0,
+    onActionTask: (Int, Int) -> Unit = { _, _ -> },
+    onActionGrocery: (Int, Int) -> Unit = { _, _ -> },
     onStartVoiceTask: () -> Unit = {},
     onStartVoiceGrocery: () -> Unit = {},
     onStartTextTask: () -> Unit = {},
-    onStartTextGrocery: () -> Unit = {},
-    tasksEditMode: Boolean = false,
-    groceriesEditMode: Boolean = false,
-    onToggleTasksEdit: () -> Unit = {},
-    onToggleGroceriesEdit: () -> Unit = {},
-    onEditTask: (Int) -> Unit = {},
-    onEditGrocery: (Int) -> Unit = {}
+    onStartTextGrocery: () -> Unit = {}
 ) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
@@ -1908,35 +2686,33 @@ fun FamilyListsScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                title = "Tareas Familiares",
+                title = "📋 Tareas Familiares",
                 subtitle = "${visibleTodos.count { !it.completed }} pendientes",
-                rows = visibleTodos.map { ListRowData(it.text, it.completed, it.assignee, subtextColor) },
+                rows = visibleTodos.map { ListRowData(it.id, it.text, it.completed, it.assignee, subtextColor) },
                 columnFocused = focusedColumn == 0,
                 focusedIndex = focusedTaskIndex,
-                editMode = tasksEditMode,
+                focusedActionIndex = focusedActionIndex,
+                hasDice = false,
                 isDarkMode = isDarkMode,
-                onToggle = onToggleTask,
-                onEdit = onEditTask,
-                onToggleEditMode = onToggleTasksEdit,
+                onType = onStartTextTask,
                 onDictate = onStartVoiceTask,
-                onType = onStartTextTask
+                onRowAction = onActionTask
             )
             ListCard(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                title = "Lista de la Compra",
+                title = "🛒 Lista de la Compra",
                 subtitle = "${visibleGroceries.count { !it.completed }} artículos",
-                rows = visibleGroceries.map { ListRowData(it.text, it.completed, it.category, groceryColor) },
+                rows = visibleGroceries.map { ListRowData(it.id, it.text, it.completed, it.category, groceryColor) },
                 columnFocused = focusedColumn == 1,
                 focusedIndex = focusedGroceryIndex,
-                editMode = groceriesEditMode,
+                focusedActionIndex = focusedActionIndex,
+                hasDice = false,
                 isDarkMode = isDarkMode,
-                onToggle = onToggleGrocery,
-                onEdit = onEditGrocery,
-                onToggleEditMode = onToggleGroceriesEdit,
+                onType = onStartTextGrocery,
                 onDictate = onStartVoiceGrocery,
-                onType = onStartTextGrocery
+                onRowAction = onActionGrocery
             )
         }
     }
@@ -2089,7 +2865,16 @@ fun WatchScreen(watch: WatchState, actions: WatchActions, isDarkMode: Boolean) {
             item.year?.toString(),
             item.rating?.let { "★ %.1f".format(Locale.US, it) }
         ).joinToString("  ·  ")
-        ListRowData(item.title, item.watched, item.who, whoColor, item.posterUrl, detail)
+        ListRowData(
+            id = item.id,
+            text = item.title,
+            completed = item.watched,
+            trailing = item.who,
+            trailingColor = whoColor,
+            posterUrl = item.posterUrl,
+            detail = detail,
+            pg = item.pg
+        )
     }
 
     val movies = watch.movies.visibleWatch()
@@ -2118,13 +2903,13 @@ fun WatchScreen(watch: WatchState, actions: WatchActions, isDarkMode: Boolean) {
                 rows = rows(watch.movies),
                 columnFocused = watch.focusedColumn == 0,
                 focusedIndex = watch.movieIndex,
-                editMode = watch.moviesEdit,
+                focusedActionIndex = watch.focusedActionIndex,
+                hasDice = true,
                 isDarkMode = isDarkMode,
-                onToggle = actions.onToggleMovie,
-                onEdit = actions.onEditMovie,
-                onToggleEditMode = actions.onToggleMoviesEdit,
+                onDice = actions.onDiceMovie,
+                onType = actions.onTypeMovie,
                 onDictate = actions.onDictateMovie,
-                onType = actions.onTypeMovie
+                onRowAction = actions.onActionMovie
             )
             ListCard(
                 modifier = Modifier
@@ -2135,14 +2920,178 @@ fun WatchScreen(watch: WatchState, actions: WatchActions, isDarkMode: Boolean) {
                 rows = rows(watch.shows),
                 columnFocused = watch.focusedColumn == 1,
                 focusedIndex = watch.showIndex,
-                editMode = watch.showsEdit,
+                focusedActionIndex = watch.focusedActionIndex,
+                hasDice = true,
                 isDarkMode = isDarkMode,
-                onToggle = actions.onToggleShow,
-                onEdit = actions.onEditShow,
-                onToggleEditMode = actions.onToggleShowsEdit,
+                onDice = actions.onDiceShow,
+                onType = actions.onTypeShow,
                 onDictate = actions.onDictateShow,
-                onType = actions.onTypeShow
+                onRowAction = actions.onActionShow
             )
+        }
+    }
+}
+
+@Composable
+fun DiceOverlay(
+    ui: DiceOverlayUi,
+    focusedIndex: Int,
+    isDarkMode: Boolean,
+    onWatch: () -> Unit,
+    onReroll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
+    val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xCC000000))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        if (ui.isRolling) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
+                    .border(2.dp, FocusCyan, RoundedCornerShape(24.dp))
+                    .padding(horizontal = 48.dp, vertical = 36.dp)
+            ) {
+                Text(text = "🎲", fontSize = 48.sp)
+                Text(
+                    text = "Sorteando sin discusiones familiares…",
+                    fontSize = 18.sp,
+                    color = subtextColor
+                )
+                Text(
+                    text = ui.candidateTitle,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = FocusCyan,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth(0.65f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(if (isDarkMode) Color(0xFF1E293B) else Color.White)
+                    .border(2.dp, FocusCyan, RoundedCornerShape(24.dp))
+                    .padding(28.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "🎲 La suerte ha decidido:",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFFBBF24)
+                    )
+                    PgBadge(pg = ui.winner.pg)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 110.dp, height = 160.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isDarkMode) Color(0x33FFFFFF) else Color(0x14000000)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (ui.winner.posterUrl.isNotEmpty()) {
+                            AsyncImage(
+                                model = ui.winner.posterUrl,
+                                contentDescription = ui.winner.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(text = if (ui.isShow) "📺" else "🎬", fontSize = 36.sp)
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = ui.winner.title,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = titleColor
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (ui.winner.year != null) {
+                                Text(text = ui.winner.year.toString(), fontSize = 14.sp, color = subtextColor)
+                            }
+                            if (ui.winner.rating != null) {
+                                Text(
+                                    text = "★ %.1f".format(Locale.US, ui.winner.rating),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFFBBF24)
+                                )
+                            }
+                            Text(
+                                text = "Propuesta por ${ui.winner.who.ifBlank { "Familia" }}",
+                                fontSize = 13.sp,
+                                color = subtextColor
+                            )
+                        }
+                        if (ui.winner.overview.isNotBlank()) {
+                            Text(
+                                text = ui.winner.overview,
+                                fontSize = 13.sp,
+                                color = subtextColor,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = 18.sp
+                            )
+                        } else {
+                            Text(
+                                text = "Una excelente opción familiar para ver hoy, seleccionada al azar con igualdad de posibilidades para todos.",
+                                fontSize = 13.sp,
+                                color = subtextColor,
+                                maxLines = 3,
+                                lineHeight = 18.sp
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)
+                ) {
+                    OverlayButton(
+                        label = "▶ Ver ahora",
+                        focused = focusedIndex == 0,
+                        isDarkMode = isDarkMode,
+                        onClick = onWatch
+                    )
+                    OverlayButton(
+                        label = "🎲 Repetir sorteo",
+                        focused = focusedIndex == 1,
+                        isDarkMode = isDarkMode,
+                        onClick = onReroll
+                    )
+                }
+            }
         }
     }
 }
