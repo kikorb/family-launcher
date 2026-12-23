@@ -5,6 +5,23 @@ plugins {
     id("androidx.baselineprofile")
 }
 
+val dotenvFile = rootProject.file(".env")
+val dotenv: Map<String, String> = if (dotenvFile.exists()) {
+    dotenvFile.readLines().mapNotNull { line ->
+        val trimmed = line.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+            null
+        } else {
+            trimmed.substringBefore('=').trim() to trimmed.substringAfter('=', "").trim()
+        }
+    }.toMap()
+} else {
+    emptyMap()
+}
+
+fun secret(name: String): String =
+    System.getenv(name)?.takeIf { it.isNotBlank() } ?: dotenv[name].orEmpty()
+
 android {
     namespace = "com.familyboard.tv"
     compileSdk = 34
@@ -18,9 +35,8 @@ android {
         versionCode = 3
         versionName = "1.2.0"
 
-        val notionToken = System.getenv("PERSONAL_NOTION").orEmpty()
-        buildConfigField("String", "PERSONAL_NOTION_TOKEN", "\"$notionToken\"")
-        buildConfigField("String", "TMDB_API_KEY", "\"${System.getenv("TMDB_API_KEY").orEmpty()}\"")
+        buildConfigField("String", "PERSONAL_NOTION_TOKEN", "\"${secret("PERSONAL_NOTION")}\"")
+        buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY")}\"")
     }
 
     signingConfigs {
@@ -93,16 +109,16 @@ baselineProfile {
 
 tasks.named("preBuild") {
     doFirst {
-        if (System.getenv("PERSONAL_NOTION").isNullOrBlank()) {
+        if (secret("PERSONAL_NOTION").isBlank()) {
             throw GradleException(
-                "PERSONAL_NOTION is not set. Export your Notion integration token before building, " +
-                    "for example: export PERSONAL_NOTION=ntn_xxx (see README)."
+                "PERSONAL_NOTION is not set. Add it to .env or export your Notion integration " +
+                    "token before building, e.g. PERSONAL_NOTION=ntn_xxx (see README)."
             )
         }
-        if (System.getenv("TMDB_API_KEY").isNullOrBlank()) {
+        if (secret("TMDB_API_KEY").isBlank()) {
             throw GradleException(
-                "TMDB_API_KEY is not set. Create a free key at themoviedb.org/settings/api and " +
-                    "export it before building: export TMDB_API_KEY=xxx (see README)."
+                "TMDB_API_KEY is not set. Add it to .env or create a free key at " +
+                    "themoviedb.org/settings/api and export it before building (see README)."
             )
         }
     }

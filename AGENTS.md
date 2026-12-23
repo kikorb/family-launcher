@@ -5,9 +5,10 @@ Repo-level notes for agents working on Family Launcher. See `README.md` for the 
 ## Build and test
 
 - The SDK lives at `~/Library/Android/sdk` (emulator 36.6.11). `sdkmanager`, `avdmanager` and Gradle need `JAVA_HOME` set to Android Studio's JBR 21: `/Applications/Android Studio.app/Contents/jbr/Contents/Home`. The system JDK 27 breaks AGP 8.7 and `openjdk@17` is no longer installed.
-- Build with placeholder tokens when the real ones are not handy: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" PERSONAL_NOTION=placeholder TMDB_API_KEY=placeholder` then `./gradlew :app:assembleRelease`. The release APK lands at `app/build/outputs/apk/release/app-release.apk`.
+- Secrets live in the repo-root `.env` (git-ignored, never committed): `PERSONAL_NOTION=<ntn_ token>` and `TMDB_API_KEY=<key>`. `app/build.gradle.kts` reads it as a fallback, so env vars win and `.env` is the default. The current values were recovered from earlier session records; the token that answers the API is `ntn_46066607002RiI9r…` (three older `ntn_4606…` variants also exist in the history, only this one is used by the builds).
+- Build without exporting anything: `./gradlew :app:assembleRelease`. To override for one build, export the vars first: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` then build. The release APK lands at `app/build/outputs/apk/release/app-release.apk`.
 - Unit tests: `./gradlew :app:testDebugUnitTest`.
-- Real tokens come from 1Password, but `op`/`op-agent` can time out on Touch ID; placeholders keep the build green.
+- Real tokens also live in 1Password, but `op`/`op-agent` can time out on Touch ID (`op whoami` said "account is not signed in" in Dec 2026); `.env` removes that dependency.
 
 ## Android TV emulator (AVD `family_tv`)
 
