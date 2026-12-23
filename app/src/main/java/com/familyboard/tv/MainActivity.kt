@@ -95,6 +95,10 @@ class MainActivity : ComponentActivity() {
     private val entryFormState = mutableStateOf<EntryForm?>(null)
     private val optionsState = mutableStateOf(NotionOptions())
     private val staleDataState = mutableStateOf(false)
+    private val changeBadgeState = mutableStateOf<ChangeBadge?>(null)
+    private val seenTaskIds = mutableMapOf<String, Boolean>()
+    private val seenGroceryIds = mutableMapOf<String, Boolean>()
+    private var changeBadgeBaseline = false
     private val weatherState = mutableStateOf(WeatherInfo(21, "Soleado", "☀️"))
     private val syncingState = mutableStateOf(false)
     private var syncJob: kotlinx.coroutines.Job? = null
@@ -190,6 +194,8 @@ class MainActivity : ComponentActivity() {
                 events = eventsListState,
                 todos = todosListState,
                 groceries = groceriesListState,
+                changeBadge = changeBadgeState.value,
+                onDismissChangeBadge = { dismissChangeBadge() },
                 weather = weatherState.value,
                 staleData = staleDataState.value,
                 syncing = syncingState.value,
@@ -548,7 +554,10 @@ class MainActivity : ComponentActivity() {
                 taskIndexState.intValue = 0
                 persistCreate(token, localId, { NotionClient.createTask(text, option, token) }) { newId ->
                     val idx = todosListState.indexOfFirst { it.id == localId }
-                    if (idx >= 0) todosListState[idx] = todosListState[idx].copy(id = newId)
+                    if (idx >= 0) {
+                        todosListState[idx] = todosListState[idx].copy(id = newId)
+                        seenTaskIds[newId] = todosListState[idx].completed
+                    }
                 }
             }
             is VoiceInputMode.AddGrocery -> {
@@ -556,7 +565,10 @@ class MainActivity : ComponentActivity() {
                 groceryIndexState.intValue = 0
                 persistCreate(token, localId, { NotionClient.createGrocery(text, option, token) }) { newId ->
                     val idx = groceriesListState.indexOfFirst { it.id == localId }
-                    if (idx >= 0) groceriesListState[idx] = groceriesListState[idx].copy(id = newId)
+                    if (idx >= 0) {
+                        groceriesListState[idx] = groceriesListState[idx].copy(id = newId)
+                        seenGroceryIds[newId] = groceriesListState[idx].completed
+                    }
                 }
             }
             is VoiceInputMode.AddCalendarEvent -> {
@@ -953,6 +965,7 @@ class MainActivity : ComponentActivity() {
         if (idx < 0) return
         val next = !item.completed
         todosListState[idx] = item.copy(completed = next, completedAt = if (next) System.currentTimeMillis() else null)
+        seenTaskIds[item.id] = next
         val token = BuildConfig.PERSONAL_NOTION_TOKEN
         if (token.isNotEmpty() && !item.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.updateTaskStatus(item.id, next, token) }
@@ -965,6 +978,7 @@ class MainActivity : ComponentActivity() {
         if (idx < 0) return
         val next = !item.completed
         groceriesListState[idx] = item.copy(completed = next, completedAt = if (next) System.currentTimeMillis() else null)
+        seenGroceryIds[item.id] = next
         val token = BuildConfig.PERSONAL_NOTION_TOKEN
         if (token.isNotEmpty() && !item.id.startsWith("local_")) {
             lifecycleScope.launch { NotionClient.updateGroceryStatus(item.id, next, token) }
@@ -972,13 +986,31 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun loadNotionCache() {
+        restoreChangeBadge()
         val cache = NotionCache.load(this) ?: return
         eventsListState.addAll(cache.events)
         todosListState.addAll(cache.todos)
         groceriesListState.addAll(cache.groceries)
         moviesListState.addAll(cache.movies)
         showsListState.addAll(cache.shows)
+        seenTaskIds.putAll(cache.todos.associate { it.id to it.completed })
+        seenGroceryIds.putAll(cache.groceries.associate { it.id to it.completed })
         staleDataState.value = true
+    }
+
+    private fun restoreChangeBadge() {
+        changeBadgeState.value = ChangeBadge.decode(prefs.getString("change_badge", null))?.takeIf { !it.isEmpty }
+    }
+
+    private fun accumulateChangeBadge(delta: ChangeBadge) {
+        val badge = (changeBadgeState.value ?: ChangeBadge()) + delta
+        changeBadgeState.value = badge
+        prefs.edit().putString("change_badge", ChangeBadge.encode(badge)).apply()
+    }
+
+    private fun dismissChangeBadge() {
+        changeBadgeState.value = null
+        prefs.edit().putString("change_badge", ChangeBadge.encode(ChangeBadge())).apply()
     }
 
     private fun syncNow(force: Boolean = false) {
@@ -998,8 +1030,24 @@ class MainActivity : ComponentActivity() {
     private suspend fun syncNotionData(): Boolean {
         val data = NotionClient.fetchAllFamilyData(BuildConfig.PERSONAL_NOTION_TOKEN)
         data.events?.let { replaceKeepingLocal(eventsListState, it) { e -> e.id } }
-        data.todos?.let { replaceKeepingLocal(todosListState, it) { t -> t.id } }
-        data.groceries?.let { replaceKeepingLocal(groceriesListState, it) { g -> g.id } }
+        data.todos?.let { fresh ->
+            replaceKeepingLocal(todosListState, fresh) { t -> t.id }
+            val delta = diffSync(seenTaskIds, fresh, FamilyTask::id, FamilyTask::completed)
+            seenTaskIds.clear()
+            seenTaskIds.putAll(fresh.associate { it.id to it.completed })
+            if (changeBadgeBaseline) {
+                accumulateChangeBadge(ChangeBadge(newTasks = delta.newItems, doneTasks = delta.newlyDone))
+            }
+        }
+        data.groceries?.let { fresh ->
+            replaceKeepingLocal(groceriesListState, fresh) { g -> g.id }
+            val delta = diffSync(seenGroceryIds, fresh, GroceryItem::id, GroceryItem::completed)
+            seenGroceryIds.clear()
+            seenGroceryIds.putAll(fresh.associate { it.id to it.completed })
+            if (changeBadgeBaseline) {
+                accumulateChangeBadge(ChangeBadge(newGroceries = delta.newItems, doneGroceries = delta.newlyDone))
+            }
+        }
         data.movies?.let { replaceKeepingLocal(moviesListState, it) { m -> m.id } }
         data.shows?.let { replaceKeepingLocal(showsListState, it) { m -> m.id } }
         data.options?.let {
@@ -1009,6 +1057,7 @@ class MainActivity : ComponentActivity() {
         val synced = data.events != null && data.todos != null && data.groceries != null && data.options != null && data.movies != null && data.shows != null
         if (synced) {
             staleDataState.value = false
+            changeBadgeBaseline = true
             NotionCache.save(
                 this,
                 FamilyDataCache(
@@ -1164,6 +1213,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLists() {
+        dismissChangeBadge()
         activeSectionState.value = ActiveSection.LISTS
         listColumnState.intValue = 0
         taskIndexState.intValue = if (todosListState.visibleTasks().isEmpty()) -1 else 0
