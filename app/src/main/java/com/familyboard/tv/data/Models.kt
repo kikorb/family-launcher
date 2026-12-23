@@ -290,5 +290,12 @@ data class TmdbResult(
     val link: String get() = "https://www.themoviedb.org/${if (isShow) "tv" else "movie"}/$id"
 }
 
+data class TmdbProvider(
+    val id: Long,
+    val name: String,
+    val logoUrl: String,
+    val kind: String
+)
+
 fun List<WatchItem>.visibleWatch(now: Long = System.currentTimeMillis()): List<WatchItem> =
     filter { !it.watched || it.watchedAt == null || now - it.watchedAt < 7L * 24L * 60L * 60L * 1000L }

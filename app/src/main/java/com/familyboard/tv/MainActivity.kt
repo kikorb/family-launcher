@@ -23,6 +23,7 @@ import com.familyboard.tv.data.local.FamilyDatabase
 import com.familyboard.tv.data.local.FamilyRepository
 import com.familyboard.tv.ui.DiceOverlayUi
 import com.familyboard.tv.ui.HomeScreen
+import com.familyboard.tv.ui.ProvidersUi
 import com.familyboard.tv.ui.SearchUi
 import com.familyboard.tv.ui.WatchActions
 import com.familyboard.tv.ui.WatchState
@@ -126,6 +127,9 @@ class MainActivity : ComponentActivity() {
     private val searchIndexState = mutableIntStateOf(0)
     private var searchRequest: SearchRequest? = null
     private var searchJob: kotlinx.coroutines.Job? = null
+    private val providersUiState = mutableStateOf<ProvidersUi?>(null)
+    private val providersIndexState = mutableIntStateOf(0)
+    private var providersJob: kotlinx.coroutines.Job? = null
 
     private val screensaverVisibleState = mutableStateOf(false)
     private val screensaverIndexState = mutableIntStateOf(0)
@@ -359,6 +363,10 @@ class MainActivity : ComponentActivity() {
                 searchIndex = searchIndexState.intValue,
                 onSearchPick = { pickSearch(it) },
                 onSearchDismiss = { closeSearch() },
+                providers = providersUiState.value,
+                providersIndex = providersIndexState.intValue,
+                onProviderPick = { pickProvider(it) },
+                onProviderDismiss = { closeProviders() },
                 onOpenCalendarChoice = { openCalendarChoice(it) },
                 calendarChoiceDate = calendarChoiceDateState.value,
                 calendarChoiceIndex = calendarChoiceIndexState.intValue,
@@ -861,24 +869,94 @@ class MainActivity : ComponentActivity() {
     private fun playWatch(isShow: Boolean, visibleIndex: Int) {
         val list = if (isShow) showsListState else moviesListState
         val item = list.visibleWatch().getOrNull(visibleIndex) ?: return
-        launchStreamingSearch(item.title)
+        openProviders(item)
+    }
+
+    private fun openProviders(item: WatchItem) {
+        providersIndexState.intValue = 0
+        val isShow = itemIsShow(item)
+        providersUiState.value = ProvidersUi(
+            title = item.title,
+            isShow = isShow,
+            providers = emptyList(),
+            installedNames = emptySet(),
+            loading = true
+        )
+        providersJob?.cancel()
+        providersJob = lifecycleScope.launch {
+            val tmdbId = item.tmdbId ?: TmdbClient.search(item.title, isShow)?.firstOrNull()?.id ?: 0L
+            val providers = if (tmdbId > 0L) TmdbClient.watchProviders(tmdbId, isShow) else null
+            val ui = ProvidersUi(
+                title = item.title,
+                isShow = isShow,
+                providers = providers ?: emptyList(),
+                installedNames = providers?.map { it.name }?.filter { name -> findProviderApp(name) != null }?.toSet() ?: emptySet(),
+                loading = false,
+                failed = providers == null
+            )
+            providersUiState.value = ui
+        }
+    }
+
+    private fun itemIsShow(item: WatchItem): Boolean = showsListState.any { it.id == item.id }
+
+    private fun findProviderApp(name: String): InstalledApp? {
+        val needle = name.lowercase().filter { it.isLetterOrDigit() }
+        if (needle.isEmpty()) return null
+        return appsState.value.firstOrNull { app ->
+            val hay = app.name.lowercase().filter { it.isLetterOrDigit() }
+            hay == needle || hay.contains(needle) || needle.contains(hay)
+        }
+    }
+
+    private fun pickProvider(index: Int) {
+        val ui = providersUiState.value ?: return
+        val provider = ui.providers.getOrNull(index)
+        closeProviders()
+        if (provider == null) {
+            launchStreamingSearch(ui.title)
+            return
+        }
+        val app = findProviderApp(provider.name)
+        if (app != null) launchAppPackage(app.packageName) else launchStreamingSearch(ui.title)
+    }
+
+    private fun closeProviders() {
+        providersJob?.cancel()
+        providersUiState.value = null
+    }
+
+    private fun handleProvidersKey(keyCode: Int) {
+        val ui = providersUiState.value ?: return
+        val cells = ui.providers.size + 1
+        val idx = providersIndexState.intValue
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (idx > 0) providersIndexState.intValue = idx - 1
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (idx < cells - 1) providersIndexState.intValue = idx + 1
+            KeyEvent.KEYCODE_DPAD_UP -> if (idx >= 4) providersIndexState.intValue = idx - 4
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (idx + 4 < cells) providersIndexState.intValue = idx + 4
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> pickProvider(idx)
+        }
     }
 
     private fun launchStreamingSearch(title: String) {
+        val action = "android.search.action.GLOBAL_SEARCH"
         try {
-            val intent = Intent(Intent.ACTION_SEARCH).apply {
-                setPackage("com.google.android.katniss")
-                putExtra(android.app.SearchManager.QUERY, title)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-        } catch (e: Exception) {
-            try {
-                val genericIntent = Intent(Intent.ACTION_SEARCH).apply {
+            startActivity(
+                Intent(action).apply {
+                    setPackage("com.google.android.katniss")
                     putExtra(android.app.SearchManager.QUERY, title)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                startActivity(genericIntent)
+            )
+        } catch (e: Exception) {
+            try {
+                startActivity(
+                    Intent(action).apply {
+                        putExtra(android.app.SearchManager.QUERY, title)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
             } catch (_: Exception) {}
         }
     }
@@ -1043,6 +1121,7 @@ class MainActivity : ComponentActivity() {
         when {
             diceOverlayState.value != null -> diceOverlayState.value = null
             wallpaperSearchState.value != null -> closeWallpaperSearch()
+            providersUiState.value != null -> closeProviders()
             searchUiState.value != null -> closeSearch()
             entryFormState.value != null -> entryFormState.value = null
             notionSettingsState.value != null -> notionSettingsState.value = null
@@ -1097,6 +1176,11 @@ class MainActivity : ComponentActivity() {
 
         if (wallpaperSearchState.value != null) {
             handleWallpaperKey(event.keyCode)
+            return true
+        }
+
+        if (providersUiState.value != null) {
+            handleProvidersKey(event.keyCode)
             return true
         }
 
