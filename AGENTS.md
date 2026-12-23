@@ -11,6 +11,13 @@ Repo-level notes for agents working on Family Launcher. See `README.md` for the 
 - Unit tests: `./gradlew :app:testDebugUnitTest`.
 - Real tokens also live in 1Password, but `op`/`op-agent` can time out on Touch ID (`op whoami` said "account is not signed in" in Dec 2026); `.env` removes that dependency.
 
+## Data layer
+
+- Room is the source of truth (`app/src/main/java/com/familyboard/tv/data/local/`): `FamilyDatabase` with one table per kind (tasks, groceries, events, watch). Every UI mutation writes locally first (`dirty = true`) and `FamilyRepository.pushDirty` pushes it to Notion; `sync()` pushes dirty rows, pulls, and merges via `SyncMerge` (dirty local rows win, clean local rows missing remotely are dropped).
+- Notion is one sync adapter behind `NotionApi` (implemented by `NotionClient`). A future backend only implements that interface. An id prefixed `local_` means "not created remotely yet"; a successful create renames the row to the Notion page id.
+- `NotionCache` (the old JSON snapshot) is gone; the DB is the offline cache. `staleDataState` still drives the stale badge, set from `repository.hasData()` plus sync results.
+- Robolectric tests cover the repository against an in-memory DB and a `FakeNotionApi`; the merge rules are pure (`SyncMergeTest`).
+
 ## Android TV emulator (AVD `family_tv`)
 
 - Image `system-images;android-34;android-tv;arm64-v8a`, device profile `tv_1080p` (1920x1080).
@@ -45,5 +52,6 @@ Fixed in PR #18 (Dec 2026):
 Still open:
 
 - Change badges (PR #11) still need a visual pass: `.env` now carries a real family token, but the badges have not been confirmed on screen yet.
+- Entry forms call `keyboard?.show()`, and the soft keyboard swallows the first D-pad presses: in adb tests, send BACK once to hide the IME before navigating the form (the field keeps focus). Same on a real remote, so hiding the keyboard on first focus may be worth a look.
 - BACK from YouTube TV does not return to the launcher; HOME does. Likely a YouTube TV or emulator quirk, not observed as a launcher bug.
 - The screensaver suppression is a no-op on both devices: the emulator shows no daydream component, and the Chromecast answers `dumpsys daydream` with "Can't find service: daydream". There is no Google TV daydream to suppress on either.

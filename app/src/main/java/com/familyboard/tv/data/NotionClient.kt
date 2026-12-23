@@ -9,6 +9,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import com.familyboard.tv.data.local.WatchEntity
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
@@ -21,25 +22,29 @@ data class FamilyData(
     val shows: List<WatchItem>?
 )
 
-object NotionClient {
-    private const val TAG = "FamilyBoardNotion"
+class NotionClient : NotionApi {
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
     private val JSON = "application/json".toMediaType()
-    private const val NOTION_BASE = "https://api.notion.com/v1"
-    private const val NOTION_VERSION = "2022-06-28"
+
+    companion object {
+        private const val TAG = "FamilyBoardNotion"
+        private const val NOTION_BASE = "https://api.notion.com/v1"
+        private const val NOTION_VERSION = "2022-06-28"
+        private const val REPEAT_PROPERTY = "Repetir cada año"
+        private const val TIME_PROPERTY = "Hora"
+        private const val SEVEN_DAYS_MS = 7L * 24L * 60L * 60L * 1000L
+        private const val MAX_PAGES = 5
+    }
 
     var dbIds = NotionDbIds.DEFAULT
 
-    private const val REPEAT_PROPERTY = "Repetir cada año"
-    private const val TIME_PROPERTY = "Hora"
-    private const val SEVEN_DAYS_MS = 7L * 24L * 60L * 60L * 1000L
-    private const val MAX_PAGES = 5
+    override fun watchDbId(isShow: Boolean): String = if (isShow) dbIds.shows else dbIds.movies
 
-    suspend fun fetchAllFamilyData(token: String): FamilyData = withContext(Dispatchers.IO) {
+    override suspend fun fetchAllFamilyData(token: String): FamilyData = withContext(Dispatchers.IO) {
         FamilyData(
             events = runCatching { fetchCalendar(token) }.onFailure { Log.w(TAG, "calendar sync failed", it) }.getOrNull(),
             todos = runCatching { fetchTodos(token) }.onFailure { Log.w(TAG, "todos sync failed", it) }.getOrNull(),
@@ -188,38 +193,41 @@ object NotionClient {
             .sortedWith(compareBy<WatchItem> { it.watched }.thenByDescending { it.createdAt })
     }
 
-    private fun watchProperties(result: TmdbResult, who: String?): JSONObject {
+    private fun watchProperties(row: WatchEntity, who: String?): JSONObject {
+        val tmdbId = row.tmdbId
+        val link = if (tmdbId == null) null
+            else "https://www.themoviedb.org/${if (row.isShow) "tv" else "movie"}/$tmdbId"
         val props = JSONObject()
-            .put("Name", titleProperty(result.title))
+            .put("Name", titleProperty(row.title))
             .put("Quién", selectProperty(who))
-            .put("TMDB ID", JSONObject().put("number", if (result.id == 0L) JSONObject.NULL else result.id))
-            .put("Año", JSONObject().put("number", result.year ?: JSONObject.NULL))
-            .put("Nota", JSONObject().put("number", result.rating?.let { Math.round(it * 10) / 10.0 } ?: JSONObject.NULL))
-            .put("Póster", JSONObject().put("url", result.posterUrl.ifEmpty { JSONObject.NULL }))
-            .put("Enlace", JSONObject().put("url", if (result.id == 0L) JSONObject.NULL else result.link))
+            .put("TMDB ID", JSONObject().put("number", if (tmdbId == null) JSONObject.NULL else tmdbId))
+            .put("Año", JSONObject().put("number", row.year ?: JSONObject.NULL))
+            .put("Nota", JSONObject().put("number", row.rating?.let { Math.round(it * 10) / 10.0 } ?: JSONObject.NULL))
+            .put("Póster", JSONObject().put("url", row.posterUrl.ifEmpty { JSONObject.NULL }))
+            .put("Enlace", JSONObject().put("url", link ?: JSONObject.NULL))
             .put(
                 "Sinopsis",
                 JSONObject().put(
                     "rich_text",
-                    org.json.JSONArray().put(JSONObject().put("text", JSONObject().put("content", result.overview.take(1900))))
+                    org.json.JSONArray().put(JSONObject().put("text", JSONObject().put("content", row.overview.take(1900))))
                 )
             )
         return props
     }
 
-    suspend fun createWatch(dbId: String, result: TmdbResult, who: String?, token: String): String? = withContext(Dispatchers.IO) {
-        createPage(dbId, watchProperties(result, who).put("Visto", JSONObject().put("checkbox", false)), token)
+    override suspend fun createWatch(isShow: Boolean, row: WatchEntity, who: String?, token: String): String? = withContext(Dispatchers.IO) {
+        createPage(watchDbId(isShow), watchProperties(row, who).put("Visto", JSONObject().put("checkbox", false)), token)
     }
 
-    suspend fun updateWatch(pageId: String, result: TmdbResult, who: String?, token: String): Boolean = withContext(Dispatchers.IO) {
-        patchPage(pageId, watchProperties(result, who), token)
+    override suspend fun updateWatch(pageId: String, row: WatchEntity, who: String?, token: String): Boolean = withContext(Dispatchers.IO) {
+        patchPage(pageId, watchProperties(row, who), token)
     }
 
-    suspend fun updateWatchWho(pageId: String, who: String?, token: String): Boolean = withContext(Dispatchers.IO) {
+    fun updateWatchWho(pageId: String, who: String?, token: String): Boolean = try {
         patchPage(pageId, JSONObject().put("Quién", selectProperty(who)), token)
-    }
+    } catch (e: Exception) { false }
 
-    suspend fun updateWatched(pageId: String, watched: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun updateWatched(pageId: String, watched: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
         patchPage(pageId, JSONObject().put("Visto", JSONObject().put("checkbox", watched)), token)
     }
 
@@ -269,7 +277,7 @@ object NotionClient {
         return out.sortedBy { it.completed }
     }
 
-    suspend fun archivePage(pageId: String, token: String): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun archivePage(pageId: String, token: String): Boolean = withContext(Dispatchers.IO) {
         try {
             val body = JSONObject().put("archived", true).toString().toRequestBody(JSON)
             client.newCall(request("$NOTION_BASE/pages/$pageId", token).patch(body).build()).execute().use { it.isSuccessful }
@@ -291,16 +299,16 @@ object NotionClient {
         }
     } catch (e: Exception) { null }
 
-    suspend fun updateTaskStatus(pageId: String, isDone: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun updateTaskStatus(pageId: String, isDone: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
         val status = JSONObject().put("status", JSONObject().put("name", if (isDone) "Done" else "Not started"))
         patchPage(pageId, JSONObject().put("Status", status), token)
     }
 
-    suspend fun updateGroceryStatus(pageId: String, isPurchased: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun updateGroceryStatus(pageId: String, isPurchased: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
         patchPage(pageId, JSONObject().put("Purchased", JSONObject().put("checkbox", isPurchased)), token)
     }
 
-    suspend fun createTask(text: String, who: String?, token: String): String? = withContext(Dispatchers.IO) {
+    override suspend fun createTask(text: String, who: String?, token: String): String? = withContext(Dispatchers.IO) {
         val props = JSONObject()
             .put("Qué", titleProperty(text))
             .put("Status", JSONObject().put("status", JSONObject().put("name", "Not started")))
@@ -308,7 +316,7 @@ object NotionClient {
         createPage(dbIds.todos, props, token)
     }
 
-    suspend fun createGrocery(text: String, type: String?, token: String): String? = withContext(Dispatchers.IO) {
+    override suspend fun createGrocery(text: String, type: String?, token: String): String? = withContext(Dispatchers.IO) {
         val props = JSONObject()
             .put("Name", titleProperty(text))
             .put("Purchased", JSONObject().put("checkbox", false))
@@ -316,7 +324,7 @@ object NotionClient {
         createPage(dbIds.shopping, props, token)
     }
 
-    suspend fun createCalendarEvent(text: String, date: String, time: String?, type: String?, repeatsYearly: Boolean, token: String): String? = withContext(Dispatchers.IO) {
+    override suspend fun createCalendarEvent(text: String, date: String, time: String?, type: String?, repeatsYearly: Boolean, token: String): String? = withContext(Dispatchers.IO) {
         val props = JSONObject()
             .put("Name", titleProperty(text))
             .put("Date", JSONObject().put("date", JSONObject().put("start", date)))
@@ -326,15 +334,15 @@ object NotionClient {
         createPage(dbIds.calendar, props, token)
     }
 
-    suspend fun updateTask(pageId: String, text: String, who: String?, token: String): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun updateTask(pageId: String, text: String, who: String?, token: String): Boolean = withContext(Dispatchers.IO) {
         patchPage(pageId, JSONObject().put("Qué", titleProperty(text)).put("Quién", selectProperty(who)), token)
     }
 
-    suspend fun updateGrocery(pageId: String, text: String, type: String?, token: String): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun updateGrocery(pageId: String, text: String, type: String?, token: String): Boolean = withContext(Dispatchers.IO) {
         patchPage(pageId, JSONObject().put("Name", titleProperty(text)).put("Type", selectProperty(type)), token)
     }
 
-    suspend fun updateCalendarEvent(pageId: String, text: String, time: String?, type: String?, repeatsYearly: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun updateCalendarEvent(pageId: String, text: String, time: String?, type: String?, repeatsYearly: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
         patchPage(
             pageId,
             JSONObject()
