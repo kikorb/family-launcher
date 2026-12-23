@@ -61,7 +61,6 @@ class MainActivity : ComponentActivity() {
     private val appsGridIndexState = mutableIntStateOf(0)
     private val monthDayIndexState = mutableIntStateOf(Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
     private val monthOffsetState = mutableIntStateOf(0)
-    private val calendarEditModeState = mutableStateOf(false)
     private val listColumnState = mutableIntStateOf(0)
     private val taskIndexState = mutableIntStateOf(0)
     private val groceryIndexState = mutableIntStateOf(0)
@@ -118,6 +117,7 @@ class MainActivity : ComponentActivity() {
     private data class SearchRequest(val isShow: Boolean, val query: String, val who: String, val editId: String?)
     private val calendarChoiceDateState = mutableStateOf<String?>(null)
     private val calendarChoiceIndexState = mutableIntStateOf(0)
+    private val calendarChoiceActionIndexState = mutableIntStateOf(0)
 
     private lateinit var speechLauncher: ActivityResultLauncher<Intent>
 
@@ -197,7 +197,6 @@ class MainActivity : ComponentActivity() {
                 activeSection = activeSectionState.value,
                 onActiveSectionChange = {
                     appsEditModeState.value = false
-                    calendarEditModeState.value = false
                     monthOffsetState.intValue = 0
                     when (it) {
                         ActiveSection.CENTER -> {
@@ -227,8 +226,6 @@ class MainActivity : ComponentActivity() {
                 monthDayFocusedIndex = monthDayIndexState.intValue,
                 monthOffset = monthOffsetState.intValue,
                 onChangeMonth = { changeMonth(it, 1) },
-                calendarEditMode = calendarEditModeState.value,
-                onToggleCalendarEdit = { calendarEditModeState.value = !calendarEditModeState.value },
                 listFocusedColumn = listColumnState.intValue,
                 taskFocusedIndex = taskIndexState.intValue,
                 groceryFocusedIndex = groceryIndexState.intValue,
@@ -299,8 +296,9 @@ class MainActivity : ComponentActivity() {
                 onOpenCalendarChoice = { openCalendarChoice(it) },
                 calendarChoiceDate = calendarChoiceDateState.value,
                 calendarChoiceIndex = calendarChoiceIndexState.intValue,
+                calendarChoiceActionIndex = calendarChoiceActionIndexState.intValue,
                 calendarChoiceEvents = calendarChoiceEvents(),
-                onCalendarChoose = { executeCalendarChoice(it) },
+                onCalendarAction = { index, actionIndex -> executeCalendarChoice(index, actionIndex) },
                 onDismissCalendarChoice = { calendarChoiceDateState.value = null },
                 entryForm = entryFormState.value,
                 taskWhoOptions = optionsState.value.who,
@@ -361,7 +359,6 @@ class MainActivity : ComponentActivity() {
         closeWallpaperSearch()
         diceOverlayState.value = null
         wallpapersEditModeState.value = false
-        calendarEditModeState.value = false
         monthOffsetState.intValue = 0
         appsEditModeState.value = false
         entryFormState.value = null
@@ -419,26 +416,53 @@ class MainActivity : ComponentActivity() {
 
     private fun calendarChoiceEvents(): List<CalendarEvent> {
         val date = calendarChoiceDateState.value ?: return emptyList()
-        return eventsListState.orderedForDay(date).filter { !it.id.startsWith("local_") }
+        return eventsListState.orderedForDay(date)
     }
 
     private fun openCalendarChoice(dateStr: String) {
-        if (calendarEditModeState.value && eventsListState.none { it.occursOn(dateStr) && !it.id.startsWith("local_") }) return
-        calendarChoiceIndexState.intValue = if (calendarEditModeState.value) 2 else 0
+        val hasEvents = eventsListState.any { it.occursOn(dateStr) }
+        calendarChoiceIndexState.intValue = if (hasEvents) 0 else -2
+        calendarChoiceActionIndexState.intValue = 0
         calendarChoiceDateState.value = dateStr
     }
 
-    private fun executeCalendarChoice(index: Int) {
+    private fun executeCalendarChoice(index: Int, actionIndex: Int) {
         val date = calendarChoiceDateState.value ?: return
-        val events = calendarChoiceEvents()
-        calendarChoiceDateState.value = null
         when {
-            index == 0 -> startVoice(VoiceInputMode.AddCalendarEvent(date))
-            index == 1 -> entryFormState.value = EntryForm(EntryKind.EVENT, dateStr = date)
-            else -> events.getOrNull(index - 2)?.let {
-                entryFormState.value = EntryForm(EntryKind.EVENT, it.id, it.title, it.type, date, it.repeatsYearly, it.time)
+            index == -2 -> {
+                calendarChoiceDateState.value = null
+                startVoice(VoiceInputMode.AddCalendarEvent(date))
+            }
+            index == -1 -> {
+                calendarChoiceDateState.value = null
+                entryFormState.value = EntryForm(EntryKind.EVENT, dateStr = date)
+            }
+            else -> {
+                val event = calendarChoiceEvents().getOrNull(index) ?: return
+                when (actionIndex) {
+                    0 -> {
+                        calendarChoiceDateState.value = null
+                        entryFormState.value = EntryForm(
+                            EntryKind.EVENT, event.id, event.title, event.type, date, event.repeatsYearly, event.time
+                        )
+                    }
+                    1 -> deleteCalendarEvent(event)
+                }
             }
         }
+    }
+
+    private fun deleteCalendarEvent(event: CalendarEvent) {
+        eventsListState.removeAll { it.id == event.id }
+        val token = BuildConfig.PERSONAL_NOTION_TOKEN
+        if (token.isNotEmpty() && !event.id.startsWith("local_")) {
+            lifecycleScope.launch { NotionClient.archivePage(event.id, token) }
+        }
+        val remaining = calendarChoiceEvents().size
+        if (calendarChoiceIndexState.intValue > remaining - 1) {
+            calendarChoiceIndexState.intValue = (remaining - 1).coerceAtLeast(-1)
+        }
+        calendarChoiceActionIndexState.intValue = 0
     }
 
     private fun editTask(visibleIndex: Int) {
@@ -496,7 +520,9 @@ class MainActivity : ComponentActivity() {
             EntryKind.EVENT -> {
                 val idx = eventsListState.indexOfFirst { it.id == form.editId }
                 if (idx >= 0) eventsListState[idx] = eventsListState[idx].copy(title = text, type = option, repeatsYearly = repeat, time = eventTime)
-                if (token.isNotEmpty()) lifecycleScope.launch { NotionClient.updateCalendarEvent(form.editId, text, eventTime, option, repeat, token) }
+                if (token.isNotEmpty() && !form.editId.startsWith("local_")) {
+                    lifecycleScope.launch { NotionClient.updateCalendarEvent(form.editId, text, eventTime, option, repeat, token) }
+                }
             }
         }
     }
@@ -1023,7 +1049,6 @@ class MainActivity : ComponentActivity() {
                 voiceInputModeState.value = VoiceInputMode.None
             }
             appsEditModeState.value -> appsEditModeState.value = false
-            calendarEditModeState.value -> calendarEditModeState.value = false
             activeSectionState.value == ActiveSection.SETTINGS && wallpapersEditModeState.value -> wallpapersEditModeState.value = false
             activeSectionState.value == ActiveSection.SETTINGS -> {
                 activeSectionState.value = ActiveSection.APPS
@@ -1061,21 +1086,7 @@ class MainActivity : ComponentActivity() {
         if (entryFormState.value != null) return super.dispatchKeyEvent(event)
 
         if (calendarChoiceDateState.value != null) {
-            val lastIndex = 1 + calendarChoiceEvents().size
-            val idx = calendarChoiceIndexState.intValue
-            if (calendarEditModeState.value) {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP -> if (idx > 2) calendarChoiceIndexState.intValue = idx - 1
-                    KeyEvent.KEYCODE_DPAD_DOWN -> if (idx < lastIndex) calendarChoiceIndexState.intValue = idx + 1
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> executeCalendarChoice(idx)
-                }
-            } else {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> calendarChoiceIndexState.intValue = 0
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> calendarChoiceIndexState.intValue = 1
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> executeCalendarChoice(idx)
-                }
-            }
+            handleCalendarChoiceKey(event.keyCode)
             return true
         }
 
@@ -1248,6 +1259,43 @@ class MainActivity : ComponentActivity() {
         if (focusDay == Int.MAX_VALUE) monthDayIndexState.intValue = daysInMonth
     }
 
+    private fun handleCalendarChoiceKey(keyCode: Int): Boolean {
+        val events = calendarChoiceEvents()
+        val idx = calendarChoiceIndexState.intValue
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> when {
+                idx < 0 -> if (idx == -1) calendarChoiceIndexState.intValue = -2
+                calendarChoiceActionIndexState.intValue > 0 -> calendarChoiceActionIndexState.intValue--
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> when {
+                idx < 0 -> if (idx == -2) calendarChoiceIndexState.intValue = -1
+                calendarChoiceActionIndexState.intValue < 1 -> calendarChoiceActionIndexState.intValue++
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> when {
+                idx > 0 -> {
+                    calendarChoiceIndexState.intValue--
+                    calendarChoiceActionIndexState.intValue = 0
+                }
+                idx == 0 -> calendarChoiceIndexState.intValue = -1
+                idx == -1 -> calendarChoiceIndexState.intValue = -2
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> when {
+                idx == -2 -> calendarChoiceIndexState.intValue = -1
+                idx == -1 -> if (events.isNotEmpty()) {
+                    calendarChoiceIndexState.intValue = 0
+                    calendarChoiceActionIndexState.intValue = 0
+                }
+                idx < events.size - 1 -> {
+                    calendarChoiceIndexState.intValue++
+                    calendarChoiceActionIndexState.intValue = 0
+                }
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER ->
+                executeCalendarChoice(idx, calendarChoiceActionIndexState.intValue)
+        }
+        return true
+    }
+
     private fun handleMonthKey(keyCode: Int): Boolean {
         val cal = displayedMonth()
         val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
@@ -1257,13 +1305,11 @@ class MainActivity : ComponentActivity() {
                 day > 1 -> monthDayIndexState.intValue--
                 day == 1 -> changeMonth(-1, Int.MAX_VALUE)
                 day == -1 -> monthDayIndexState.intValue = 0
-                day == -2 -> monthDayIndexState.intValue = -1
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> when {
                 day in 1 until daysInMonth -> monthDayIndexState.intValue++
                 day == daysInMonth -> changeMonth(1, 1)
                 day == 0 -> monthDayIndexState.intValue = -1
-                day == -1 -> monthDayIndexState.intValue = -2
             }
             KeyEvent.KEYCODE_DPAD_UP -> when {
                 day > 7 -> monthDayIndexState.intValue -= 7
@@ -1274,7 +1320,6 @@ class MainActivity : ComponentActivity() {
                 day + 7 <= daysInMonth -> monthDayIndexState.intValue += 7
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> when {
-                day == -2 -> calendarEditModeState.value = !calendarEditModeState.value
                 day == 0 -> changeMonth(-1, 0)
                 day == -1 -> changeMonth(1, -1)
                 else -> openCalendarChoice("%04d-%02d-%02d".format(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, day))
