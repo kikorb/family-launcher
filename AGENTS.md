@@ -16,8 +16,8 @@ Repo-level notes for agents working on Family Launcher. See `README.md` for the 
 - After a crash, delete `/tmp/android-kikorb/emu-crash-*.db` before relaunching, or the emulator blocks on "Showing crashdialog to get consent."
 - `-ports 5554` fails to parse ("Could not parse first port") but is non-fatal; the emulator falls back to 5554. Docker also holds 5555.
 - Boot takes roughly 20 to 70 seconds under software rendering.
-- Install and promote to HOME: `scripts/tv-home.sh install`, then `adb shell cmd role add-role-holder android.app.role.HOME com.familyboard.tv`, `adb shell pm disable-user --user 0 com.google.android.tvlauncher`, `adb shell input keyevent KEYCODE_HOME`.
-- This image's stock launcher is `com.google.android.tvlauncher`; the Chromecast's is `com.google.android.apps.tv.launcherx`, which `scripts/tv-home.sh` hardcodes.
+- Install and promote to HOME: `scripts/tv-home.sh install`, then `scripts/tv-home.sh enable` (adds the HOME role, disables the stock launcher, suppresses the daydream, presses HOME). `status` and `recover` inspect and undo it.
+- The stock launcher differs per device: `com.google.android.tvlauncher` on this emulator image, `com.google.android.apps.tv.launcherx` on the Chromecast. `scripts/tv-home.sh` auto-detects it and picks the first online adb device when `TV_ADB_TARGET` is unset.
 - `dumpsys dreams` shows no daydream component on this AOSP image, so the screensaver suppression is a no-op on the emulator.
 
 ## Testing on the emulator
@@ -25,9 +25,15 @@ Repo-level notes for agents working on Family Launcher. See `README.md` for the 
 - The agent model cannot view images, so verification is textual: `uiautomator dump` hierarchy text plus `input keyevent` D-pad keys. `uiautomator` never exposes the screensaver layer; use screenshots and pixel checks for that.
 - Test report from Dec 2026 (branch `feature/screensaver`): 7 PASS, 2 PARTIAL, 1 N/A across the 10 features. Screenshots and the full report live in the OpenCode temp folder `emulator-test/`.
 
-## Known findings (not yet fixed)
+## Known findings
 
-- DPAD_DOWN does not move focus in entry forms (list add, calendar event); focus sticks on the EditText until the confirm button or BACK.
-- The ✎ edit action is a silent no-op on `local_` items (`editTask` early-returns), but the toolbar shows ✎ on every row.
+Fixed in PR #18 (Dec 2026):
+
+- ~~DPAD_DOWN did not move focus in entry forms~~: `EntryFormOverlay` now intercepts D-pad keys with `onPreviewKeyEvent` and moves focus across the text field, the optional event time field, the option chips, the repeat toggle and the action buttons.
+- ~~✎ edit was a silent no-op on `local_` items~~: edit forms open prefilled for unsynced items and save in place; the Notion push is skipped for `local_` ids.
+
+Still open:
+
 - Change badges need a real Notion token; the placeholder token 401s every sync.
-- BACK from YouTube TV does not return to the launcher; HOME does.
+- BACK from YouTube TV does not return to the launcher; HOME does. Likely a YouTube TV or emulator quirk, not observed as a launcher bug.
+- The screensaver suppression has not been confirmed against a real device yet: run `adb shell dumpsys daydream` on the Chromecast to pin the daydream component for PR #15's best-effort suppression.
