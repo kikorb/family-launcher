@@ -89,6 +89,18 @@ Images come from two sources, mixed together:
 
 This is meant for a private home TV: the app does not check image licences, so do not redistribute what it downloads.
 
+## Ambient screensaver
+
+The app draws its own screensaver instead of using the Google TV system daydream. After **5 minutes** with no key press (`ScreensaverIdle.IDLE_THRESHOLD_MS` in `data/Screensaver.kt`) it fades in over the home screen. The idle timer only fires when nothing is open: no edit form, city picker, wallpaper search, dice, calendar choice, voice input, wallpaper edit mode, and no sync running.
+
+The screensaver is a slideshow of **all wallpapers** (the built-in Fedora ones plus everything you downloaded), one per **30 seconds** (`SLIDESHOW_INTERVAL_MS` in `MainActivity.kt`), crossfading over 1.8 s. It starts on whatever wallpaper is currently set, then cycles. Decoding goes through Coil's memory cache and the downloaded files are already downscaled to 1920 px wide at download time, so at most two wallpaper bitmaps are resident at once.
+
+A low-contrast strip at the bottom shows the clock and date, the weather for the selected city, and the next two upcoming events (same `nextUpcomingEvent` logic as the home banner). Any key press (DPAD, OK, back, home, menu) wakes the TV: the screensaver fades out in 0.8 s and you are back on the home screen where you left it.
+
+### Replacing the built-in daydream
+
+`scripts/tv-home.sh enable` also runs `suppress_daydream`, a best-effort attempt to stop the system daydream from running on top of us (`settings put` of `daydream_enabled` / `daydream_components` in the system, secure and global scopes). **Open question:** the exact component and setting need confirming against `adb shell dumpsys daydream` once a TV is connected; `tv-home.sh status` now prints that dump. Until then the suppression may be a no-op on some builds, and the system daydream can still appear.
+
 ## Notes
 
 - The weather location is hardcoded in `WeatherClient.kt` (Open-Meteo, no key needed).
