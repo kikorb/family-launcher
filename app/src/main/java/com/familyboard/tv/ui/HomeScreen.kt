@@ -3342,15 +3342,20 @@ fun ProvidersOverlay(
                                         .background(if (isDarkMode) Color(0x33FFFFFF) else Color(0x14000000)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (provider != null && provider.logoUrl.isNotEmpty()) {
-                                        AsyncImage(
+                                    when {
+                                        provider != null && provider.iconBitmap != null -> Image(
+                                            bitmap = provider.iconBitmap.asImageBitmap(),
+                                            contentDescription = provider.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        provider != null && provider.logoUrl.isNotEmpty() -> AsyncImage(
                                             model = provider.logoUrl,
                                             contentDescription = provider.name,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
                                         )
-                                    } else {
-                                        Text(text = if (provider == null) "🔎" else provider.name.take(1), fontSize = 24.sp, color = titleColor)
+                                        else -> Text(text = if (provider == null) "🔎" else provider.name.take(1), fontSize = 24.sp, color = titleColor)
                                     }
                                 }
                                 Text(

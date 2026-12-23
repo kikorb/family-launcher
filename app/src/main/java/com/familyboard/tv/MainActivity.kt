@@ -893,7 +893,15 @@ class MainActivity : ComponentActivity() {
             var providers: List<TmdbProvider>? = null
             if (WatchmodeClient.enabled && tmdbId > 0L) {
                 providers = WatchmodeClient.sources(tmdbId, isShow)?.map { s ->
-                    TmdbProvider(id = s.id, name = s.name, logoUrl = "", kind = s.type, deepLink = s.deepLink)
+                    val app = findProviderApp(s.name)
+                    TmdbProvider(
+                        id = s.id,
+                        name = s.name,
+                        logoUrl = "",
+                        kind = s.type,
+                        deepLink = s.deepLink,
+                        iconBitmap = app?.iconBitmap
+                    )
                 }
             }
             if (providers == null && tmdbId > 0L) providers = TmdbClient.watchProviders(tmdbId, isShow)
@@ -951,6 +959,8 @@ class MainActivity : ComponentActivity() {
             } else {
                 Intent(Intent.ACTION_VIEW, Uri.parse(link))
             }
+            val resolved = intent.resolveActivity(packageManager)
+            if (resolved == null || resolved.packageName.contains("stub", ignoreCase = true)) return false
             startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return true
         } catch (e: Exception) {

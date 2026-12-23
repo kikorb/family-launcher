@@ -295,7 +295,8 @@ data class TmdbProvider(
     val name: String,
     val logoUrl: String,
     val kind: String,
-    val deepLink: String = ""
+    val deepLink: String = "",
+    val iconBitmap: Bitmap? = null
 )
 
 data class WatchmodeSource(
