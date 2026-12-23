@@ -42,6 +42,18 @@ The build fails with a clear message if either variable is missing. Both secrets
 
 The release build is signed with your local `~/.android/debug.keystore`, which is fine for sideloading. Use the release build, not debug: a debuggable build runs several times slower on a Chromecast.
 
+## Baseline profile
+
+The `:baselineprofile` module (androidx.baselineprofile plugin 1.3.4) generates `app/src/main/generated/baselineProfiles/baseline-prof.txt` and `startup-prof.txt`, which AGP compiles into `assets/dexopt/baseline.prof` in the release APK so ART precompiles the startup and first-render paths instead of JIT-ing them on the TV. The committed profile was generated headless on a Gradle Managed Device (Pixel 6, API 34). It captures cold start plus the first remote navigation (DPAD right ×8, then down), i.e. the home screen, the dock and the calendar strip.
+
+Regenerate it after UI or startup changes (no device needed; the GMD image downloads on first run):
+
+```bash
+./gradlew :app:generateBaselineProfile
+```
+
+To profile on a connected Chromecast instead, set `useConnectedDevices = true` and `managedDevices.clear()` in `baselineprofile/build.gradle.kts`.
+
 ## Install and make it the home screen
 
 Enable *Developer options → Wireless debugging* on the TV, pair once (`adb pair ip:port`), then:

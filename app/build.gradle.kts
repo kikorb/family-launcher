@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("androidx.baselineprofile")
 }
 
 android {
@@ -82,6 +83,12 @@ dependencies {
     implementation("org.json:json:20240303")
 
     testImplementation("junit:junit:4.13.2")
+
+    baselineProfile(project(":baselineprofile"))
+}
+
+baselineProfile {
+    mergeIntoMain = true
 }
 
 tasks.named("preBuild") {
