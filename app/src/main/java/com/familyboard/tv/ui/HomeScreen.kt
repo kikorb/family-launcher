@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -559,6 +560,14 @@ private fun EntryFormOverlay(
     val belowChips = if (hasToggle) toggleRequester else addRequester
     val selectedChip = if (options.isNotEmpty()) chipRequesters[selected] else null
     val aboveButtons = if (hasToggle) toggleRequester else (selectedChip ?: focusRequester)
+    val chipCount = if (options.isNotEmpty()) optionList.size else 0
+    val selectedChipPoint = if (chipCount > 0) 1 + optionList.indexOf(selected) else 0
+    val togglePoint = 1 + chipCount
+    val addPoint = togglePoint + 1
+    val cancelPoint = addPoint + 1
+    val belowButtonsPoint = if (hasToggle) togglePoint else addPoint
+    val aboveButtonsPoint = if (hasToggle) togglePoint else selectedChipPoint
+    var focusPoint by remember { mutableStateOf(0) }
 
     val isEdit = form.editId != null
     val isWatch = form.kind == EntryKind.MOVIE || form.kind == EntryKind.SHOW
@@ -585,7 +594,46 @@ private fun EntryFormOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xCC000000)),
+            .background(Color(0xCC000000))
+            .onPreviewKeyEvent { event: androidx.compose.ui.input.key.KeyEvent ->
+                val native = event.nativeKeyEvent
+                if (native.action != android.view.KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                fun request(point: Int) {
+                    when {
+                        point == 0 -> focusRequester.requestFocus()
+                        point in 1 until togglePoint -> chipRequesters.getValue(optionList[point - 1]).requestFocus()
+                        point == togglePoint -> toggleRequester.requestFocus()
+                        point == addPoint -> addRequester.requestFocus()
+                        point == cancelPoint -> cancelRequester.requestFocus()
+                    }
+                }
+                when (native.keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_DOWN -> when (focusPoint) {
+                        0 -> request(if (chipCount > 0) selectedChipPoint else belowButtonsPoint)
+                        in 1 until togglePoint -> request(belowButtonsPoint)
+                        togglePoint -> request(addPoint)
+                        else -> {}
+                    }
+                    android.view.KeyEvent.KEYCODE_DPAD_UP -> when (focusPoint) {
+                        in 1 until togglePoint -> request(0)
+                        togglePoint -> request(selectedChipPoint)
+                        addPoint, cancelPoint -> request(aboveButtonsPoint)
+                        else -> {}
+                    }
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> when (focusPoint) {
+                        in 2 until togglePoint -> request(focusPoint - 1)
+                        cancelPoint -> request(addPoint)
+                        else -> {}
+                    }
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> when (focusPoint) {
+                        in 1 until togglePoint - 1 -> request(focusPoint + 1)
+                        addPoint -> request(cancelPoint)
+                        else -> {}
+                    }
+                    else -> return@onPreviewKeyEvent false
+                }
+                true
+            },
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -625,6 +673,7 @@ private fun EntryFormOverlay(
                     .focusRequester(focusRequester)
                     .onFocusChanged {
                         fieldFocused = it.isFocused
+                        if (it.isFocused) focusPoint = 0
                         if (!it.isFocused) keyboard?.hide()
                     }
                     .clip(RoundedCornerShape(14.dp))
@@ -661,7 +710,7 @@ private fun EntryFormOverlay(
                                     up = focusRequester
                                     down = belowChips
                                 }
-                                .onFocusChanged { chipFocused = it.isFocused }
+                                .onFocusChanged { chipFocused = it.isFocused; if (it.isFocused) focusPoint = 1 + index }
                                 .clip(RoundedCornerShape(50.dp))
                                 .background(
                                     if (chipFocused) FocusCyan
@@ -703,7 +752,7 @@ private fun EntryFormOverlay(
                             left = stop
                             right = stop
                         }
-                        .onFocusChanged { repeatFocused = it.isFocused }
+                        .onFocusChanged { repeatFocused = it.isFocused; if (it.isFocused) focusPoint = togglePoint }
                         .clip(RoundedCornerShape(50.dp))
                         .background(
                             if (repeatFocused) FocusCyan
@@ -749,7 +798,7 @@ private fun EntryFormOverlay(
                             left = stop
                             right = cancelRequester
                         }
-                        .onFocusChanged { addFocused = it.isFocused }
+                        .onFocusChanged { addFocused = it.isFocused; if (it.isFocused) focusPoint = addPoint }
                 )
                 OverlayButton(
                     label = "✕ Cancelar",
@@ -764,7 +813,7 @@ private fun EntryFormOverlay(
                             left = addRequester
                             right = stop
                         }
-                        .onFocusChanged { cancelFocused = it.isFocused }
+                        .onFocusChanged { cancelFocused = it.isFocused; if (it.isFocused) focusPoint = cancelPoint }
                 )
             }
         }
