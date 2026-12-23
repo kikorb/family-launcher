@@ -241,6 +241,17 @@ fun List<CalendarEvent>.nextUpcomingEvent(today: String, nowTime: String, horizo
     return null
 }
 
+fun List<CalendarEvent>.upcomingEvents(today: String, nowTime: String, limit: Int = 2): List<NextEvent> {
+    val out = mutableListOf<NextEvent>()
+    var remaining = this
+    repeat(limit) {
+        val next = remaining.nextUpcomingEvent(today, nowTime) ?: return out
+        out.add(next)
+        remaining = remaining.filter { it.id != next.event.id }
+    }
+    return out
+}
+
 fun getPgRating(title: String, tmdbId: Long? = null, isShow: Boolean = false): String {
     val clean = title.lowercase()
     return when {

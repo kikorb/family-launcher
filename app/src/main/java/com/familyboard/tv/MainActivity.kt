@@ -37,6 +37,8 @@ private const val MAX_CUSTOM_WALLPAPERS = 15
 private const val SYNC_THROTTLE_MS = 60_000L
 private const val SYNC_SUCCESS_DELAY_MS = 10 * 60 * 1000L
 private const val SYNC_FAILURE_DELAY_MS = 30 * 1000L
+private const val IDLE_POLL_MS = 15_000L
+private const val SLIDESHOW_INTERVAL_MS = 30_000L
 
 class MainActivity : ComponentActivity() {
 
@@ -122,6 +124,10 @@ class MainActivity : ComponentActivity() {
     private var searchRequest: SearchRequest? = null
     private var searchJob: kotlinx.coroutines.Job? = null
 
+    private val screensaverVisibleState = mutableStateOf(false)
+    private val screensaverIndexState = mutableIntStateOf(0)
+    private var lastInteractionAt = SystemClock.elapsedRealtime()
+
     private data class SearchRequest(val isShow: Boolean, val query: String, val who: String, val editId: String?)
     private val calendarChoiceDateState = mutableStateOf<String?>(null)
     private val calendarChoiceIndexState = mutableIntStateOf(0)
@@ -189,6 +195,32 @@ class MainActivity : ComponentActivity() {
                     syncJob?.join()
                     delay(if (lastSyncSucceeded) SYNC_SUCCESS_DELAY_MS else SYNC_FAILURE_DELAY_MS)
                     syncNow(force = true)
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                while (true) {
+                    delay(IDLE_POLL_MS)
+                    if (screensaverVisibleState.value) continue
+                    if (ScreensaverIdle.shouldActivate(
+                            idleMs = SystemClock.elapsedRealtime() - lastInteractionAt,
+                            blocked = screensaverBlocked()
+                        )
+                    ) {
+                        val preferred = allWallpapers.indexOfFirst { it.assetPath == wallpaperState.value }
+                        screensaverIndexState.intValue = WallpaperRotation.startIndexFor(allWallpapers.size, preferred)
+                        screensaverVisibleState.value = true
+                    }
+                }
+            }
+
+            LaunchedEffect(screensaverVisibleState.value) {
+                if (!screensaverVisibleState.value) return@LaunchedEffect
+                while (true) {
+                    delay(SLIDESHOW_INTERVAL_MS)
+                    if (!screensaverVisibleState.value) break
+                    screensaverIndexState.intValue =
+                        WallpaperRotation.nextIndex(allWallpapers.size, screensaverIndexState.intValue)
                 }
             }
 
@@ -330,13 +362,18 @@ class MainActivity : ComponentActivity() {
                 notionSettings = notionSettingsState.value,
                 onOpenNotionSettings = { openNotionSettings() },
                 onSubmitNotionSettings = { ids, token -> saveNotionSettings(ids, token) },
-                onCancelNotionSettings = { notionSettingsState.value = null }
+                onCancelNotionSettings = { notionSettingsState.value = null },
+                screensaverActive = screensaverVisibleState.value,
+                screensaverWallpapers = allWallpapers,
+                screensaverIndex = screensaverIndexState.intValue
             )
         }
     }
 
     override fun onResume() {
         super.onResume()
+        lastInteractionAt = SystemClock.elapsedRealtime()
+        screensaverVisibleState.value = false
         refreshInstalledApps()
         syncNow()
     }
@@ -1140,7 +1177,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun screensaverBlocked(): Boolean =
+        entryFormState.value != null ||
+            notionSettingsState.value != null ||
+            cityPickerOpenState.value ||
+            wallpaperSearchState.value != null ||
+            searchUiState.value != null ||
+            diceOverlayState.value != null ||
+            calendarChoiceDateState.value != null ||
+            voiceListeningState.value ||
+            voiceInputModeState.value != VoiceInputMode.None ||
+            wallpapersEditModeState.value ||
+            syncingState.value
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        lastInteractionAt = SystemClock.elapsedRealtime()
+        if (screensaverVisibleState.value) {
+            if (event.action == KeyEvent.ACTION_DOWN) screensaverVisibleState.value = false
+            return true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == KeyEvent.ACTION_DOWN) handleBack()
             return true
