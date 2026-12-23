@@ -5,7 +5,8 @@ Repo-level notes for agents working on Family Launcher. See `README.md` for the 
 ## Build and test
 
 - The SDK lives at `~/Library/Android/sdk` (emulator 36.6.11). `sdkmanager`, `avdmanager` and Gradle need `JAVA_HOME` set to Android Studio's JBR 21: `/Applications/Android Studio.app/Contents/jbr/Contents/Home`. The system JDK 27 breaks AGP 8.7 and `openjdk@17` is no longer installed.
-- Secrets live in the repo-root `.env` (git-ignored, never committed): `PERSONAL_NOTION=<ntn_ token>` and `TMDB_API_KEY=<key>`. `app/build.gradle.kts` reads it as a fallback, so env vars win and `.env` is the default. The current values were recovered from earlier session records; the token that answers the API is `ntn_46066607002RiI9r…` (three older `ntn_4606…` variants also exist in the history, only this one is used by the builds).
+- Secrets live in the repo-root `.env` (git-ignored, never committed): `PERSONAL_NOTION=<ntn_ token>` and `TMDB_API_KEY=<key>`. `app/build.gradle.kts` reads it as a fallback, so env vars win and `.env` is the default.
+- The app's Notion token is the **family** integration `ntn_1232260435…` (it sees the five family databases: TODO, Shopping list, Calendario, Películas, Series). The `ntn_4606…` tokens in the history belong to the ProFinda work integration and 404 on the family DBs, which is why earlier builds showed "sin conexión". The TMDB key is `5ad61f00…` (32-char hex).
 - Build without exporting anything: `./gradlew :app:assembleRelease`. To override for one build, export the vars first: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` then build. The release APK lands at `app/build/outputs/apk/release/app-release.apk`.
 - Unit tests: `./gradlew :app:testDebugUnitTest`.
 - Real tokens also live in 1Password, but `op`/`op-agent` can time out on Touch ID (`op whoami` said "account is not signed in" in Dec 2026); `.env` removes that dependency.
