@@ -2,6 +2,7 @@ package com.familyboard.tv.data
 
 import android.graphics.Bitmap
 import java.time.LocalDate
+import java.util.Locale
 
 data class CalendarEvent(
     val id: String,
@@ -42,8 +43,52 @@ data class InstalledApp(
 data class WeatherInfo(
     val tempC: Int,
     val condition: String,
+    val iconEmoji: String,
+    val hourly: List<HourForecast> = emptyList()
+)
+
+data class HourForecast(
+    val label: String,
+    val tempC: Int,
+    val rainPct: Int,
     val iconEmoji: String
 )
+
+data class WeatherCity(
+    val name: String,
+    val latitude: Double,
+    val longitude: Double
+)
+
+object WeatherCities {
+    val all = listOf(
+        WeatherCity("Granada", 37.1773, -3.5986),
+        WeatherCity("Madrid", 40.4168, -3.7038),
+        WeatherCity("Barcelona", 41.3874, 2.1686),
+        WeatherCity("Valencia", 39.4699, -0.3763),
+        WeatherCity("Sevilla", 37.3891, -5.9845),
+        WeatherCity("Málaga", 36.7196, -4.4200),
+        WeatherCity("Bilbao", 43.2630, -2.9350),
+        WeatherCity("Zaragoza", 41.6488, -0.8891),
+        WeatherCity("Murcia", 37.9922, -1.1307),
+        WeatherCity("Alicante", 38.3452, -0.4810),
+        WeatherCity("Córdoba", 37.8882, -4.7796),
+        WeatherCity("Vigo", 42.2406, -8.7208)
+    )
+
+    val default = all.first()
+
+    fun resolve(name: String?): WeatherCity {
+        val normalized = normalizeCityName(name)
+        return all.firstOrNull { normalizeCityName(it.name) == normalized } ?: default
+    }
+
+    private fun normalizeCityName(name: String?): String {
+        val stripped = java.text.Normalizer.normalize(name?.trim() ?: "", java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+        return stripped.lowercase(Locale.ROOT)
+    }
+}
 
 enum class ActiveSection {
     CENTER,
