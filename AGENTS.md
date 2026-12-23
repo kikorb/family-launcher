@@ -22,6 +22,14 @@ Repo-level notes for agents working on Family Launcher. See `README.md` for the 
 - The stock launcher differs per device: `com.google.android.tvlauncher` on this emulator image, `com.google.android.apps.tv.launcherx` on the Chromecast. `scripts/tv-home.sh` auto-detects it and picks the first online adb device when `TV_ADB_TARGET` is unset.
 - `dumpsys dreams` shows no daydream component on this AOSP image, so the screensaver suppression is a no-op on the emulator.
 
+## Chromecast (real device)
+
+- Android 14, `armeabi-v7a` (32-bit ARM); the release APK ships both ABIs, so it installs fine.
+- One-time pairing: enable ADB debugging (Settings > Device > About), then `adb pair <ip>:<pairing-port>` with the on-screen code. The device then appears as `adb-<guid>._adb-tls-connect._tcp`; that mdns serial is stable per pairing and is what `TV_ADB_TARGET` accepts. The plain `ip:5555` port refuses connections.
+- Stock launcher is `com.google.android.apps.tv.launcherx`; `scripts/tv-home.sh enable` disables it and promotes the app to HOME. `status`/`recover` work the same as on the emulator.
+- No daydream service at all (`dumpsys daydream` fails), so the screensaver suppression is a no-op here too.
+- Dec 2026: paired at 192.168.1.231, production release build installed, family Notion data (calendar, tasks, shopping) and weather sync live.
+
 ## Testing on the emulator
 
 - The agent model cannot view images, so verification is textual: `uiautomator dump` hierarchy text plus `input keyevent` D-pad keys. `uiautomator` never exposes the screensaver layer; use screenshots and pixel checks for that.
@@ -36,6 +44,6 @@ Fixed in PR #18 (Dec 2026):
 
 Still open:
 
-- Change badges need a real Notion token; the placeholder token 401s every sync.
+- Change badges (PR #11) still need a visual pass: `.env` now carries a real family token, but the badges have not been confirmed on screen yet.
 - BACK from YouTube TV does not return to the launcher; HOME does. Likely a YouTube TV or emulator quirk, not observed as a launcher bug.
-- The screensaver suppression has not been confirmed against a real device yet: run `adb shell dumpsys daydream` on the Chromecast to pin the daydream component for PR #15's best-effort suppression.
+- The screensaver suppression is a no-op on both devices: the emulator shows no daydream component, and the Chromecast answers `dumpsys daydream` with "Can't find service: daydream". There is no Google TV daydream to suppress on either.
