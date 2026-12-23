@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.RecognizerIntent
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -33,6 +34,9 @@ import java.util.Calendar
 private const val MAX_FAVORITES = 5
 private const val WALLPAPER_PAGE_SIZE = 12
 private const val MAX_CUSTOM_WALLPAPERS = 15
+private const val SYNC_THROTTLE_MS = 60_000L
+private const val SYNC_SUCCESS_DELAY_MS = 10 * 60 * 1000L
+private const val SYNC_FAILURE_DELAY_MS = 30 * 1000L
 
 class MainActivity : ComponentActivity() {
 
@@ -92,6 +96,11 @@ class MainActivity : ComponentActivity() {
     private val entryFormState = mutableStateOf<EntryForm?>(null)
     private val optionsState = mutableStateOf(NotionOptions())
     private val staleDataState = mutableStateOf(false)
+    private val weatherState = mutableStateOf(WeatherInfo(21, "Soleado", "☀️"))
+    private val syncingState = mutableStateOf(false)
+    private var syncJob: kotlinx.coroutines.Job? = null
+    private var lastSyncAt = 0L
+    private var lastSyncSucceeded = false
     private val moviesListState = mutableStateListOf<WatchItem>()
     private val showsListState = mutableStateListOf<WatchItem>()
     private val watchColumnState = mutableIntStateOf(0)
@@ -160,14 +169,13 @@ class MainActivity : ComponentActivity() {
         refreshInstalledApps()
 
         setContent {
-            var weather by remember { mutableStateOf(WeatherInfo(21, "Soleado", "☀️")) }
-
             LaunchedEffect(Unit) {
                 loadNotionCache()
+                syncNow(force = true)
                 while (true) {
-                    runCatching { weather = WeatherClient.fetchGranadaWeather() }
-                    val synced = BuildConfig.PERSONAL_NOTION_TOKEN.isNotEmpty() && syncNotionData()
-                    delay(if (synced) 10 * 60 * 1000L else 30 * 1000L)
+                    syncJob?.join()
+                    delay(if (lastSyncSucceeded) SYNC_SUCCESS_DELAY_MS else SYNC_FAILURE_DELAY_MS)
+                    syncNow(force = true)
                 }
             }
 
@@ -182,8 +190,10 @@ class MainActivity : ComponentActivity() {
                 events = eventsListState,
                 todos = todosListState,
                 groceries = groceriesListState,
-                weather = weather,
+                weather = weatherState.value,
                 staleData = staleDataState.value,
+                syncing = syncingState.value,
+                onSync = { syncNow(force = true) },
                 activeSection = activeSectionState.value,
                 onActiveSectionChange = {
                     appsEditModeState.value = false
@@ -305,6 +315,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshInstalledApps()
+        syncNow()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -940,6 +951,20 @@ class MainActivity : ComponentActivity() {
         staleDataState.value = true
     }
 
+    private fun syncNow(force: Boolean = false) {
+        if (BuildConfig.PERSONAL_NOTION_TOKEN.isEmpty()) return
+        if (syncJob?.isActive == true) return
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastSyncAt < SYNC_THROTTLE_MS) return
+        syncingState.value = true
+        syncJob = lifecycleScope.launch {
+            lastSyncAt = now
+            runCatching { weatherState.value = WeatherClient.fetchGranadaWeather() }
+            lastSyncSucceeded = runCatching { syncNotionData() }.getOrDefault(false)
+            syncingState.value = false
+        }
+    }
+
     private suspend fun syncNotionData(): Boolean {
         val data = NotionClient.fetchAllFamilyData(BuildConfig.PERSONAL_NOTION_TOKEN)
         data.events?.let { replaceKeepingLocal(eventsListState, it) { e -> e.id } }
@@ -1135,17 +1160,17 @@ class MainActivity : ComponentActivity() {
         val items = allWallpapers
         val lastWallpaper = 10 + items.size - 1
         val idx = settingsIndexState.intValue
-        val inThemeCard = idx in 0..2
+        val inThemeCard = idx in 0..3
         val inChips = idx in 7..9
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> settingsIndexState.intValue = when {
-                inThemeCard -> if (idx > 0) idx - 1 else 2
+                inThemeCard -> if (idx > 0) idx - 1 else 3
                 inChips -> idx
                 idx == 10 -> 8
                 else -> idx - 1
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> settingsIndexState.intValue = when {
-                inThemeCard -> if (idx < 2) idx + 1 else 0
+                inThemeCard -> if (idx < 3) idx + 1 else 0
                 inChips -> 10
                 idx < lastWallpaper -> idx + 1
                 else -> idx
@@ -1163,6 +1188,7 @@ class MainActivity : ComponentActivity() {
                 0 -> setDarkMode(true)
                 1 -> setDarkMode(false)
                 2 -> launchAppPackage("com.android.tv.settings")
+                3 -> syncNow(force = true)
                 7 -> wallpapersEditModeState.value = !wallpapersEditModeState.value
                 8 -> entryFormState.value = EntryForm(EntryKind.WALLPAPER)
                 9 -> startVoice(VoiceInputMode.SearchWallpaper)
