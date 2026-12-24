@@ -21,14 +21,17 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.familyboard.tv.R
 import com.familyboard.tv.data.CalendarEvent
 import com.familyboard.tv.data.WallpaperItem
 import com.familyboard.tv.data.WeatherInfo
+import com.familyboard.tv.data.localizedDateFormat
 import com.familyboard.tv.data.upcomingEvents
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -135,7 +138,7 @@ private fun ScreensaverInfoStrip(weather: WeatherInfo, events: List<CalendarEven
             now = Date()
         }
     }
-    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale("es", "ES")) }
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val dayFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
     val today = dayFormat.format(now)
     val tomorrow = dayFormat.format(
@@ -175,7 +178,7 @@ private fun ScreensaverInfoStrip(weather: WeatherInfo, events: List<CalendarEven
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = weather.condition,
+                text = stringResource(weather.conditionRes),
                 color = Color.White.copy(alpha = 0.55f),
                 fontSize = 14.sp,
                 maxLines = 1,
@@ -188,11 +191,11 @@ private fun ScreensaverInfoStrip(weather: WeatherInfo, events: List<CalendarEven
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             upcoming.forEachIndexed { i, next ->
-                val label = if (i == 0) "Próximo:" else "Después:"
+                val label = stringResource(if (i == 0) R.string.day_next else R.string.day_then)
                 val day = screensaverDayLabel(next.dateStr, today, tomorrow)
-                val time = next.event.time?.let { " a las $it" } ?: ""
+                val time = next.event.time?.let { stringResource(R.string.day_at_time, it) } ?: ""
                 Text(
-                    text = "$label ${next.event.title} · $day$time",
+                    text = stringResource(R.string.event_line, label, next.event.title, day, time),
                     color = Color.White.copy(alpha = if (i == 0) 0.8f else 0.6f),
                     fontSize = 18.sp,
                     maxLines = 1,
@@ -204,14 +207,15 @@ private fun ScreensaverInfoStrip(weather: WeatherInfo, events: List<CalendarEven
 }
 
 private fun screensaverDateLabel(now: Date): String =
-    SimpleDateFormat("EEEE, d 'de' MMMM", Locale("es", "ES")).format(now).replaceFirstChar { it.uppercase() }
+    SimpleDateFormat(localizedDateFormat("EEEE, d 'de' MMMM"), Locale.getDefault()).format(now).replaceFirstChar { it.uppercase() }
 
+@Composable
 private fun screensaverDayLabel(dateStr: String, today: String, tomorrow: String): String = when (dateStr) {
-    today -> "Hoy"
-    tomorrow -> "Mañana"
+    today -> stringResource(R.string.day_today)
+    tomorrow -> stringResource(R.string.day_tomorrow)
     else -> try {
         val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateStr)
-        SimpleDateFormat("EEEE d 'de' MMMM", Locale("es", "ES")).format(parsed!!)
+        SimpleDateFormat(localizedDateFormat("EEEE d 'de' MMMM"), Locale.getDefault()).format(parsed!!)
             .replaceFirstChar { it.uppercase() }
     } catch (e: Exception) {
         dateStr

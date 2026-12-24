@@ -1,6 +1,8 @@
 package com.familyboard.tv.data
 
 import android.graphics.Bitmap
+import androidx.annotation.StringRes
+import com.familyboard.tv.R
 import java.time.LocalDate
 import java.util.Locale
 
@@ -42,7 +44,7 @@ data class InstalledApp(
 
 data class WeatherInfo(
     val tempC: Int,
-    val condition: String,
+    @StringRes val conditionRes: Int,
     val iconEmoji: String,
     val hourly: List<HourForecast> = emptyList()
 )
@@ -111,7 +113,7 @@ data class WallpaperItem(
     val id: String,
     val name: String,
     val assetPath: String,
-    val subtitle: String = ""
+    @StringRes val subtitleRes: Int = 0
 )
 
 private const val SEVEN_DAYS_MS = 7L * 24L * 60L * 60L * 1000L
@@ -123,9 +125,9 @@ fun List<GroceryItem>.visibleGroceries(now: Long = System.currentTimeMillis()): 
     filter { !it.completed || it.completedAt == null || now - it.completedAt < SEVEN_DAYS_MS }
 
 val BUILT_IN_WALLPAPERS = listOf(
-    WallpaperItem("fedora37", "Fedora 37", "file:///android_asset/wallpaper_fedora37.jpg", "Incluido"),
-    WallpaperItem("fedora42", "Fedora 42", "file:///android_asset/wallpaper_fedora42.jpg", "Incluido"),
-    WallpaperItem("fedora43", "Fedora 43", "file:///android_asset/wallpaper_fedora43.jpg", "Incluido")
+    WallpaperItem("fedora37", "Fedora 37", "file:///android_asset/wallpaper_fedora37.jpg", R.string.wallpaper_included),
+    WallpaperItem("fedora42", "Fedora 42", "file:///android_asset/wallpaper_fedora42.jpg", R.string.wallpaper_included),
+    WallpaperItem("fedora43", "Fedora 43", "file:///android_asset/wallpaper_fedora43.jpg", R.string.wallpaper_included)
 )
 
 data class NotionOptions(
@@ -176,6 +178,9 @@ data class WallpaperSearchUi(
 )
 
 fun WallpaperItem.isCustom(): Boolean = !assetPath.startsWith("file:///android_asset/")
+
+fun localizedDateFormat(pattern: String): String =
+    if (Locale.getDefault().language == "es") pattern else pattern.replace("'de' ", "")
 
 private fun isLeapYear(year: Int) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
 

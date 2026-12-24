@@ -1,11 +1,20 @@
 package com.familyboard.tv.data
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "es")
 class ChangeBadgeTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
 
     private fun task(id: String, completed: Boolean) = FamilyTask(id, "Tarea", "", completed)
 
@@ -52,30 +61,30 @@ class ChangeBadgeTest {
 
     @Test
     fun labelsUseSingularAndPlural() {
-        assertEquals("1 tarea nueva", ChangeBadge(newTasks = 1).label())
-        assertEquals("2 tareas nuevas", ChangeBadge(newTasks = 2).label())
-        assertEquals("1 compra nueva", ChangeBadge(newGroceries = 1).label())
-        assertEquals("3 compras nuevas", ChangeBadge(newGroceries = 3).label())
-        assertEquals("1 tarea hecha", ChangeBadge(doneTasks = 1).label())
-        assertEquals("2 compras hechas", ChangeBadge(doneGroceries = 2).label())
+        assertEquals("1 tarea nueva", ChangeBadge(newTasks = 1).label(context))
+        assertEquals("2 tareas nuevas", ChangeBadge(newTasks = 2).label(context))
+        assertEquals("1 compra nueva", ChangeBadge(newGroceries = 1).label(context))
+        assertEquals("3 compras nuevas", ChangeBadge(newGroceries = 3).label(context))
+        assertEquals("1 tarea hecha", ChangeBadge(doneTasks = 1).label(context))
+        assertEquals("2 compras hechas", ChangeBadge(doneGroceries = 2).label(context))
     }
 
     @Test
     fun joinsMultipleLabels() {
         assertEquals(
             "2 tareas nuevas · 1 compra nueva",
-            ChangeBadge(newTasks = 2, newGroceries = 1).label()
+            ChangeBadge(newTasks = 2, newGroceries = 1).label(context)
         )
         assertEquals(
             "1 tarea nueva · 2 compras hechas",
-            ChangeBadge(newTasks = 1, doneGroceries = 2).label()
+            ChangeBadge(newTasks = 1, doneGroceries = 2).label(context)
         )
     }
 
     @Test
     fun emptyBadgeHasNoLabel() {
         assertTrue(ChangeBadge().isEmpty)
-        assertNull(ChangeBadge().label())
+        assertNull(ChangeBadge().label(context))
     }
 
     @Test

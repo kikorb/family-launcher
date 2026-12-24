@@ -1,0 +1,231 @@
+<resources>
+    <string name="app_name">Family Board</string>
+
+    <!-- Shared buttons / hints -->
+    <string name="common_search">🔎 Search</string>
+    <string name="common_dictate">🎤 Dictate</string>
+    <string name="common_edit">✎ Edit</string>
+    <string name="common_done">✓ Done</string>
+    <string name="common_searching">Searching…</string>
+
+    <!-- Voice input -->
+    <string name="voice_prompt_task">Say a new task</string>
+    <string name="voice_prompt_grocery">Say an item for the shopping list</string>
+    <string name="voice_prompt_movie">Say the movie title</string>
+    <string name="voice_prompt_show">Say the show title</string>
+    <string name="voice_prompt_wallpaper">Say which wallpapers to search for</string>
+    <string name="voice_prompt_event">Say the event for %1$s</string>
+    <string name="voice_recognizer_task">Say a new family task</string>
+    <string name="voice_recognizer_grocery">Say an item for the shopping list</string>
+    <string name="voice_recognizer_event">Say the event for that day</string>
+    <string name="voice_listening">Listening...</string>
+    <string name="voice_hint">Speak into the TV remote\'s microphone</string>
+
+    <string name="favorites_full">You already have %1$d favorites. Remove one before adding another.</string>
+
+    <!-- Wallpapers -->
+    <string name="wallpaper_loading_more">Loading more…</string>
+    <string name="wallpaper_downloading">Downloading wallpaper…</string>
+    <string name="wallpaper_download_failed">Couldn\'t download that wallpaper. Try another one.</string>
+    <string name="wallpaper_set">✓ Wallpaper set. Pick another or press Back to go back.</string>
+    <string name="wallpaper_my_wallpapers">My wallpapers</string>
+    <string name="wallpaper_included">Included</string>
+    <string name="wallpaper_search_title">Wallpapers: «%1$s»</string>
+    <string name="wallpaper_search_failed">Couldn\'t search. Check your connection.</string>
+    <string name="wallpaper_search_empty">No results. Try a different search.</string>
+    <string name="wallpaper_search_hint">OK sets the wallpaper on the TV. You can pick several. Back to exit.</string>
+    <string name="wallpaper_prev">◀ Previous</string>
+    <string name="wallpaper_more">More ▶</string>
+    <string name="wallpaper_active">✓ Active</string>
+
+    <!-- Weather city picker -->
+    <string name="city_picker_title">🌦️ Weather city</string>
+    <string name="city_picker_hint">▲ ▼ change city · OK picks · Back closes</string>
+
+    <!-- Calendar -->
+    <string name="calendar_today">TODAY</string>
+    <string name="calendar_choice_hint">◀ ▶ change the action · ▲ ▼ change the row · Back closes</string>
+    <string name="calendar_choice_type">⌨ Type</string>
+    <string name="calendar_repeats">↻ every year</string>
+
+    <!-- Day labels / event lines -->
+    <string name="day_today">Today</string>
+    <string name="day_tomorrow">Tomorrow</string>
+    <string name="day_next">Next:</string>
+    <string name="day_then">Then:</string>
+    <string name="day_at_time">" at %1$s"</string>
+    <string name="event_line">%1$s %2$s · %3$s%4$s</string>
+
+    <plurals name="events_more">
+        <item quantity="one">+%d more</item>
+        <item quantity="other">+%d more</item>
+    </plurals>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings &amp; Personalization</string>
+    <string name="settings_color_mode">🌓 Color Mode</string>
+    <string name="settings_dark_mode">Dark Mode</string>
+    <string name="settings_dark_mode_sub">Great for night and dark wallpapers</string>
+    <string name="settings_light_mode">Light Mode</string>
+    <string name="settings_light_mode_sub">High contrast for bright wallpapers</string>
+    <string name="settings_tv">TV settings</string>
+    <string name="settings_tv_sub">WiFi, Display, Sound and Android System</string>
+    <string name="settings_sync">Sync</string>
+    <string name="settings_syncing">Syncing…</string>
+    <string name="settings_sync_sub">Pull data from Notion now</string>
+    <string name="settings_weather_city">Weather city</string>
+    <string name="settings_weather_city_sub">Weather in %1$s</string>
+    <string name="settings_notion">Notion databases</string>
+    <string name="settings_notion_sub">Database IDs and token</string>
+    <string name="settings_notion_title">🔗 Notion databases</string>
+    <string name="settings_notion_token">Integration token</string>
+    <string name="settings_notion_db_calendar">Database: Calendar</string>
+    <string name="settings_notion_db_todos">Database: Tasks</string>
+    <string name="settings_notion_db_shopping">Database: Shopping</string>
+    <string name="settings_notion_db_movies">Database: Movies</string>
+    <string name="settings_notion_db_shows">Database: Shows</string>
+    <string name="settings_notion_hint">Paste or type each ID. An empty field keeps its current value. ▲ ▼ change field</string>
+    <string name="settings_credits">Credits</string>
+    <string name="settings_credits_sub">Thanks and services</string>
+    <string name="settings_wallpapers_title">🖼️ Wallpapers</string>
+    <string name="settings_wallpapers_edit_hint">Press OK on one of your wallpapers to remove it</string>
+
+    <plurals name="wallpapers_count">
+        <item quantity="one">%d wallpaper</item>
+        <item quantity="other">%d wallpapers</item>
+    </plurals>
+
+    <!-- Entry forms -->
+    <string name="entry_option_who">Who</string>
+    <string name="entry_option_type">Type</string>
+    <string name="entry_wallpaper">Search wallpapers</string>
+    <string name="entry_movie_edit">Edit movie</string>
+    <string name="entry_movie_new">New movie</string>
+    <string name="entry_show_edit">Edit show</string>
+    <string name="entry_show_new">New show</string>
+    <string name="entry_task_edit">Edit task</string>
+    <string name="entry_task_new">New family task</string>
+    <string name="entry_grocery_edit">Edit item</string>
+    <string name="entry_grocery_new">New shopping item</string>
+    <string name="entry_event_edit">Edit event: %1$s</string>
+    <string name="entry_event_new">New event: %1$s</string>
+    <string name="entry_placeholder">Type here…</string>
+    <string name="entry_time_label">Time (optional)</string>
+    <string name="entry_option_unassigned">Unassigned</string>
+    <string name="entry_repeat_yearly">↻ Repeat every year</string>
+    <string name="entry_save">✓ Save</string>
+    <string name="entry_add">✓ Add</string>
+    <string name="entry_cancel">✕ Cancel</string>
+
+    <!-- Family lists -->
+    <string name="lists_title">Tasks &amp; Shopping</string>
+    <string name="lists_tasks_title">📋 Family Tasks</string>
+    <string name="lists_grocery_title">🛒 Shopping List</string>
+    <string name="list_choose">Choose</string>
+    <string name="list_add">Add</string>
+    <string name="list_dictate">Dictate</string>
+
+    <plurals name="tasks_pending">
+        <item quantity="one">%d pending</item>
+        <item quantity="other">%d pending</item>
+    </plurals>
+
+    <plurals name="grocery_items">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+
+    <!-- Apps drawer -->
+    <string name="apps_title">Apps</string>
+    <string name="apps_settings">⚙ Settings</string>
+    <string name="apps_settings_tv">TV Settings</string>
+    <string name="apps_edit_hint">Press OK on an app to add it to or remove it from the home screen (%1$d/5)</string>
+    <string name="apps_remove_favorite">Remove from favorites</string>
+    <string name="apps_add_favorite">Add to favorites</string>
+
+    <!-- Watch -->
+    <string name="watch_title">Movies &amp; Shows</string>
+    <string name="watch_movies_title">🎬 Movies</string>
+    <string name="watch_shows_title">📺 Shows</string>
+
+    <plurals name="watch_unwatched">
+        <item quantity="one">%d to watch</item>
+        <item quantity="other">%d to watch</item>
+    </plurals>
+
+    <!-- Dice overlay -->
+    <string name="dice_rolling">Rolling without family arguments…</string>
+    <string name="dice_decided">🎲 Luck has decided:</string>
+    <string name="dice_suggested_by">Suggested by %1$s</string>
+    <string name="dice_family">Family</string>
+    <string name="dice_fallback">An excellent family option to watch today, picked at random with an equal chance for everyone.</string>
+    <string name="dice_watch">▶ Watch now</string>
+    <string name="dice_reroll">🎲 Reroll</string>
+
+    <!-- Search overlay -->
+    <string name="search_show_title">Show: «%1$s»</string>
+    <string name="search_movie_title">Movie: «%1$s»</string>
+    <string name="search_failed">Search failed. You can add just the title.</string>
+    <string name="search_empty">No results. You can add just the title.</string>
+    <string name="search_hint">Choose the right one with OK</string>
+    <string name="search_title_only">Title only</string>
+    <string name="search_no_poster">no poster</string>
+
+    <!-- Providers (where to watch) -->
+    <string name="providers_title">Where to watch: «%1$s»</string>
+    <string name="providers_loading">Looking for services…</string>
+    <string name="providers_failed">Couldn\'t load the services.</string>
+    <string name="providers_empty">No services available in Spain right now.</string>
+    <string name="providers_hint">Choose a service with OK</string>
+    <string name="provider_web">See on the web</string>
+    <string name="provider_installed">Installed</string>
+    <string name="provider_included">Included</string>
+    <string name="provider_rent">Rent</string>
+    <string name="provider_buy">Buy</string>
+    <string name="provider_free">Free</string>
+    <string name="provider_channel">Channel</string>
+    <string name="provider_kind_none" />
+
+    <!-- Credits -->
+    <string name="credits_title">Credits</string>
+    <string name="credits_intro">Thanks to the services that make the app possible:</string>
+    <string name="credits_watchmode">Streaming platform availability and links</string>
+    <string name="credits_tmdb">Data, posters and movie and show search</string>
+    <string name="credits_openmeteo">Weather forecast</string>
+    <string name="credits_notion">Tasks, shopping and calendar sync</string>
+    <string name="credits_legal">Family Launcher uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability by Watchmode.</string>
+    <string name="credits_close_hint">Press Back to close</string>
+
+    <!-- Weather conditions -->
+    <string name="weather_clear">Clear</string>
+    <string name="weather_partly_cloudy">Partly cloudy</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_rain">Rain</string>
+    <string name="weather_showers">Showers</string>
+    <string name="weather_storm">Storm</string>
+    <string name="weather_cloudy">Cloudy</string>
+    <string name="weather_sunny">Sunny</string>
+
+    <string name="home_offline">offline</string>
+
+    <!-- Change badges -->
+    <plurals name="badge_new_tasks">
+        <item quantity="one">%d new task</item>
+        <item quantity="other">%d new tasks</item>
+    </plurals>
+
+    <plurals name="badge_new_groceries">
+        <item quantity="one">%d new shopping item</item>
+        <item quantity="other">%d new shopping items</item>
+    </plurals>
+
+    <plurals name="badge_done_tasks">
+        <item quantity="one">%d task done</item>
+        <item quantity="other">%d tasks done</item>
+    </plurals>
+
+    <plurals name="badge_done_groceries">
+        <item quantity="one">%d shopping item done</item>
+        <item quantity="other">%d shopping items done</item>
+    </plurals>
+</resources>

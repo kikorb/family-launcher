@@ -35,6 +35,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Calendar
+import java.util.Locale
 
 private const val MAX_FAVORITES = 5
 private const val WALLPAPER_PAGE_SIZE = 12
@@ -106,7 +107,7 @@ class MainActivity : ComponentActivity() {
     private val seenTaskIds = mutableMapOf<String, Boolean>()
     private val seenGroceryIds = mutableMapOf<String, Boolean>()
     private var changeBadgeBaseline = false
-    private val weatherState = mutableStateOf(WeatherInfo(21, "Soleado", "☀️"))
+    private val weatherState = mutableStateOf(WeatherInfo(21, R.string.weather_sunny, "☀️"))
     private val weatherCityState = mutableStateOf(WeatherCities.default)
     private val cityPickerOpenState = mutableStateOf(false)
     private val cityPickerIndexState = mutableIntStateOf(0)
@@ -430,7 +431,7 @@ class MainActivity : ComponentActivity() {
         val updated = when {
             packageName in current -> current - packageName
             current.size >= MAX_FAVORITES -> {
-                showFavoritesMessage("Ya tienes $MAX_FAVORITES favoritas. Quita una antes de añadir otra.")
+                showFavoritesMessage(getString(R.string.favorites_full, MAX_FAVORITES))
                 return
             }
             else -> current + packageName
@@ -471,12 +472,12 @@ class MainActivity : ComponentActivity() {
     private fun startVoice(mode: VoiceInputMode) {
         voiceInputModeState.value = mode
         val prompt = when (mode) {
-            is VoiceInputMode.AddTask -> "Dicta una nueva tarea familiar"
-            is VoiceInputMode.AddGrocery -> "Dicta un artículo para la lista de compra"
-            is VoiceInputMode.AddMovie -> "Dicta el título de la película"
-            is VoiceInputMode.AddShow -> "Dicta el título de la serie"
-            is VoiceInputMode.SearchWallpaper -> "Dicta qué fondos buscar"
-            is VoiceInputMode.AddCalendarEvent -> "Dicta el evento para ese día"
+            is VoiceInputMode.AddTask -> getString(R.string.voice_recognizer_task)
+            is VoiceInputMode.AddGrocery -> getString(R.string.voice_recognizer_grocery)
+            is VoiceInputMode.AddMovie -> getString(R.string.voice_prompt_movie)
+            is VoiceInputMode.AddShow -> getString(R.string.voice_prompt_show)
+            is VoiceInputMode.SearchWallpaper -> getString(R.string.voice_prompt_wallpaper)
+            is VoiceInputMode.AddCalendarEvent -> getString(R.string.voice_recognizer_event)
             else -> return
         }
         launchSpeechRecognizer(prompt)
@@ -484,10 +485,11 @@ class MainActivity : ComponentActivity() {
 
     private fun launchSpeechRecognizer(prompt: String) {
         voiceListeningState.value = true
+        val language = Locale.getDefault().toLanguageTag().ifBlank { "es-ES" }
         val base = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-ES")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
             putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
@@ -653,7 +655,7 @@ class MainActivity : ComponentActivity() {
                 val o = arr.getJSONObject(i)
                 val path = o.getString("path")
                 if (File(path).exists()) {
-                    customWallpapersState.add(WallpaperItem(o.getString("id"), o.getString("label"), "file://$path", "Mis fondos"))
+                    customWallpapersState.add(WallpaperItem(o.getString("id"), o.getString("label"), "file://$path", R.string.wallpaper_my_wallpapers))
                 }
             }
         }
@@ -744,7 +746,7 @@ class MainActivity : ComponentActivity() {
                 wallpaperJob?.cancel()
                 wallpaperJob = lifecycleScope.launch {
                     if (wallpaperPool.size - (wallpaperOffset + WALLPAPER_PAGE_SIZE) < WALLPAPER_PAGE_SIZE && wallhavenPage < wallhavenLastPage) {
-                        refreshWallpaperUi(busy = "Cargando más…")
+                        refreshWallpaperUi(busy = getString(R.string.wallpaper_loading_more))
                         val batch = WallpaperClient.searchMore(wallpaperQuery, wallhavenPage + 1)
                         if (!batch.failed) {
                             wallhavenPage += 1
@@ -764,15 +766,15 @@ class MainActivity : ComponentActivity() {
     private fun downloadWallpaper(result: WallpaperResult) {
         wallpaperJob?.cancel()
         wallpaperJob = lifecycleScope.launch {
-            refreshWallpaperUi(busy = "Descargando fondo…")
+            refreshWallpaperUi(busy = getString(R.string.wallpaper_downloading))
             val file = WallpaperClient.download(result, wallpaperDir)
             if (file == null) {
-                refreshWallpaperUi(message = "No se pudo descargar ese fondo. Prueba con otro.")
+                refreshWallpaperUi(message = getString(R.string.wallpaper_download_failed))
                 return@launch
             }
             val path = "file://${file.path}"
             if (customWallpapersState.none { it.assetPath == path }) {
-                customWallpapersState.add(0, WallpaperItem("${result.source}_${result.id}", result.label, path, "Mis fondos"))
+                customWallpapersState.add(0, WallpaperItem("${result.source}_${result.id}", result.label, path, R.string.wallpaper_my_wallpapers))
             }
             while (customWallpapersState.size > MAX_CUSTOM_WALLPAPERS) {
                 val oldest = customWallpapersState.last { it.assetPath != path }
@@ -781,7 +783,7 @@ class MainActivity : ComponentActivity() {
             }
             saveCustomWallpapers()
             setWallpaper(path)
-            refreshWallpaperUi(message = "✓ Fondo puesto. Elige otro o pulsa Atrás para volver.")
+            refreshWallpaperUi(message = getString(R.string.wallpaper_set))
         }
     }
 
@@ -1720,7 +1722,7 @@ class MainActivity : ComponentActivity() {
         }
         if (out.none { it.packageName == "com.android.tv.settings" }) {
             val icon = try { pm.getApplicationIcon("com.android.tv.settings").let { drawableToBitmap(it) } } catch (e: Exception) { null }
-            out.add(InstalledApp("settings", "Ajustes TV", "com.android.tv.settings", 0xFF475569, "⚙️", false, icon))
+            out.add(InstalledApp("settings", getString(R.string.apps_settings_tv), "com.android.tv.settings", 0xFF475569, "⚙️", false, icon))
         }
 
         appsState.value = out.sortedBy { it.name.lowercase() }
