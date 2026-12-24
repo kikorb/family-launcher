@@ -1,6 +1,8 @@
 package com.familyboard.tv.data
 
 import android.util.Log
+import androidx.annotation.StringRes
+import com.familyboard.tv.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -81,15 +83,16 @@ object WeatherClient {
         }
     }
 
-    private fun weatherCondition(code: Int): String = when (code) {
-        0 -> "Despejado"
-        1, 2, 3 -> "Parcialmente nublado"
-        45, 48 -> "Niebla"
-        51, 53, 55, 61, 63, 65 -> "Lluvia"
-        80, 81, 82 -> "Chubascos"
-        95, 96, 99 -> "Tormenta"
-        else -> "Nublado"
+    @StringRes
+    private fun weatherCondition(code: Int): Int = when (code) {
+        0 -> R.string.weather_clear
+        1, 2, 3 -> R.string.weather_partly_cloudy
+        45, 48 -> R.string.weather_fog
+        51, 53, 55, 61, 63, 65 -> R.string.weather_rain
+        80, 81, 82 -> R.string.weather_showers
+        95, 96, 99 -> R.string.weather_storm
+        else -> R.string.weather_cloudy
     }
 
-    private fun fallback() = WeatherInfo(15, "Parcialmente nublado", "⛅")
+    private fun fallback() = WeatherInfo(15, R.string.weather_partly_cloudy, "⛅")
 }

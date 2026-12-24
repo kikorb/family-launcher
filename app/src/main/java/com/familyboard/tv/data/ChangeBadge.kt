@@ -1,5 +1,8 @@
 package com.familyboard.tv.data
 
+import android.content.Context
+import com.familyboard.tv.R
+
 data class ChangeBadge(
     val newTasks: Int = 0,
     val newGroceries: Int = 0,
@@ -16,17 +19,15 @@ data class ChangeBadge(
         doneGroceries = doneGroceries + other.doneGroceries
     )
 
-    fun label(): String? {
+    fun label(context: Context): String? {
+        val resources = context.resources
         val parts = mutableListOf<String>()
-        if (newTasks > 0) parts += counted(newTasks, "tarea nueva", "tareas nuevas")
-        if (newGroceries > 0) parts += counted(newGroceries, "compra nueva", "compras nuevas")
-        if (doneTasks > 0) parts += counted(doneTasks, "tarea hecha", "tareas hechas")
-        if (doneGroceries > 0) parts += counted(doneGroceries, "compra hecha", "compras hechas")
+        if (newTasks > 0) parts += resources.getQuantityString(R.plurals.badge_new_tasks, newTasks, newTasks)
+        if (newGroceries > 0) parts += resources.getQuantityString(R.plurals.badge_new_groceries, newGroceries, newGroceries)
+        if (doneTasks > 0) parts += resources.getQuantityString(R.plurals.badge_done_tasks, doneTasks, doneTasks)
+        if (doneGroceries > 0) parts += resources.getQuantityString(R.plurals.badge_done_groceries, doneGroceries, doneGroceries)
         return parts.joinToString(" · ").ifEmpty { null }
     }
-
-    private fun counted(count: Int, one: String, many: String): String =
-        "$count ${if (count == 1) one else many}"
 
     companion object {
         fun encode(badge: ChangeBadge): String =

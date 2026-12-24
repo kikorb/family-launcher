@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,9 +47,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import com.familyboard.tv.R
 import com.familyboard.tv.data.*
 import com.familyboard.tv.ui.theme.*
 import java.text.SimpleDateFormat
+import java.time.DayOfWeek
+import java.time.format.TextStyle
 import java.util.*
 
 private val DrawerSlideIn = tween<androidx.compose.ui.unit.IntOffset>(170, easing = FastOutSlowInEasing)
@@ -98,13 +103,13 @@ data class ProvidersUi(
     val loading: Boolean = false,
     val failed: Boolean = false
 ) {
-    fun kindLabel(index: Int): String = when (providers.getOrNull(index)?.kind) {
-        "flatrate", "sub" -> "Incluido"
-        "rent" -> "Alquilar"
-        "buy" -> "Comprar"
-        "free" -> "Gratis"
-        "tve" -> "Canal"
-        else -> ""
+    fun kindLabelRes(index: Int): Int = when (providers.getOrNull(index)?.kind) {
+        "flatrate", "sub" -> R.string.provider_included
+        "rent" -> R.string.provider_rent
+        "buy" -> R.string.provider_buy
+        "free" -> R.string.provider_free
+        "tve" -> R.string.provider_channel
+        else -> R.string.provider_kind_none
     }
 }
 
@@ -220,6 +225,7 @@ fun HomeScreen(
     val primaryTextColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val secondaryTextColor = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF475569)
     val defaultArrowColor = if (isDarkMode) Color.White.copy(alpha = 0.7f) else Color(0xFF0F172A).copy(alpha = 0.75f)
+    val context = LocalContext.current
 
     Box(
         modifier = Modifier
@@ -315,7 +321,7 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    changeBadge?.label()?.let {
+                    changeBadge?.label(context)?.let {
                         ChangesBadge(label = it, isDarkMode = isDarkMode, onDismiss = onDismissChangeBadge)
                     }
                     CountBubble("📋", todos.count { !it.completed }, isDarkMode)
@@ -436,20 +442,20 @@ fun HomeScreen(
                     Text(text = "🎙️", fontSize = 48.sp)
                     Text(
                         text = when (voiceInputMode) {
-                            is VoiceInputMode.AddTask -> "Dicta una nueva tarea"
-                            is VoiceInputMode.AddGrocery -> "Dicta un artículo para la compra"
-                            is VoiceInputMode.AddMovie -> "Dicta el título de la película"
-                            is VoiceInputMode.AddShow -> "Dicta el título de la serie"
-                            is VoiceInputMode.SearchWallpaper -> "Dicta qué fondos buscar"
-                            is VoiceInputMode.AddCalendarEvent -> "Dicta el evento para ${voiceInputMode.dateStr}"
-                            else -> "Escuchando voz..."
+                            is VoiceInputMode.AddTask -> stringResource(R.string.voice_prompt_task)
+                            is VoiceInputMode.AddGrocery -> stringResource(R.string.voice_prompt_grocery)
+                            is VoiceInputMode.AddMovie -> stringResource(R.string.voice_prompt_movie)
+                            is VoiceInputMode.AddShow -> stringResource(R.string.voice_prompt_show)
+                            is VoiceInputMode.SearchWallpaper -> stringResource(R.string.voice_prompt_wallpaper)
+                            is VoiceInputMode.AddCalendarEvent -> stringResource(R.string.voice_prompt_event, voiceInputMode.dateStr)
+                            else -> stringResource(R.string.voice_listening)
                         },
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         color = primaryTextColor
                     )
                     Text(
-                        text = "Habla con el micrófono del mando de la TV",
+                        text = stringResource(R.string.voice_hint),
                         fontSize = 15.sp,
                         color = secondaryTextColor
                     )
@@ -559,9 +565,10 @@ fun HomeScreen(
     }
 }
 
-private fun formatDateEs(dateStr: String): String = try {
+private fun formatDate(dateStr: String): String = try {
+    val locale = Locale.getDefault()
     val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateStr)
-    SimpleDateFormat("EEEE d 'de' MMMM", Locale("es", "ES")).format(parsed!!).replaceFirstChar { it.uppercase() }
+    SimpleDateFormat(localizedDateFormat("EEEE d 'de' MMMM"), locale).format(parsed!!).replaceFirstChar { it.uppercase() }
 } catch (e: Exception) {
     dateStr
 }
@@ -626,15 +633,15 @@ private fun CalendarChoiceOverlay(
                 .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
                 .padding(horizontal = 40.dp, vertical = 24.dp)
         ) {
-            Text(text = formatDateEs(dateStr), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = titleColor)
+            Text(text = formatDate(dateStr), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = titleColor)
             Text(
-                text = "◀ ▶ cambian la acción · ▲ ▼ cambian de fila · Atrás cierra",
+                text = stringResource(R.string.calendar_choice_hint),
                 fontSize = 12.sp,
                 color = subtextColor
             )
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                OverlayButton("🎤 Dictar", selectedIndex == -2, isDarkMode, onClick = { onAction(-2, 0) })
-                OverlayButton("⌨ Escribir", selectedIndex == -1, isDarkMode, onClick = { onAction(-1, 0) })
+                OverlayButton(stringResource(R.string.common_dictate), selectedIndex == -2, isDarkMode, onClick = { onAction(-2, 0) })
+                OverlayButton(stringResource(R.string.calendar_choice_type), selectedIndex == -1, isDarkMode, onClick = { onAction(-1, 0) })
             }
             events.forEachIndexed { index, ev ->
                 val isFocused = selectedIndex == index
@@ -665,7 +672,7 @@ private fun CalendarChoiceOverlay(
                         val detail = listOfNotNull(
                             ev.time,
                             ev.type.ifBlank { null },
-                            if (ev.repeatsYearly) "↻ cada año" else null
+                            if (ev.repeatsYearly) stringResource(R.string.calendar_repeats) else null
                         ).joinToString("  ·  ")
                         if (detail.isNotEmpty()) {
                             Text(text = detail, fontSize = 12.sp, color = subtextColor, maxLines = 1)
@@ -712,9 +719,9 @@ private fun CityPickerOverlay(
                 .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
                 .padding(horizontal = 40.dp, vertical = 24.dp)
         ) {
-            Text(text = "🌦️ Ciudad del tiempo", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = titleColor)
+            Text(text = stringResource(R.string.city_picker_title), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = titleColor)
             Text(
-                text = "▲ ▼ cambian de ciudad · OK elige · Atrás cierra",
+                text = stringResource(R.string.city_picker_hint),
                 fontSize = 12.sp,
                 color = subtextColor
             )
@@ -852,14 +859,21 @@ private fun EntryFormOverlay(
 
     val isEdit = form.editId != null
     val isWatch = form.kind == EntryKind.MOVIE || form.kind == EntryKind.SHOW
-    val optionLabel = if (form.kind == EntryKind.TASK || isWatch) "Quién" else "Tipo"
+    val optionLabel = if (form.kind == EntryKind.TASK || isWatch) {
+        stringResource(R.string.entry_option_who)
+    } else {
+        stringResource(R.string.entry_option_type)
+    }
     val heading = when (form.kind) {
-        EntryKind.WALLPAPER -> "Buscar fondos de pantalla"
-        EntryKind.MOVIE -> if (isEdit) "Editar película" else "Nueva película"
-        EntryKind.SHOW -> if (isEdit) "Editar serie" else "Nueva serie"
-        EntryKind.TASK -> if (isEdit) "Editar tarea" else "Nueva tarea familiar"
-        EntryKind.GROCERY -> if (isEdit) "Editar artículo" else "Nuevo artículo de la compra"
-        EntryKind.EVENT -> (if (isEdit) "Editar evento: " else "Nuevo evento: ") + formatDateEs(form.dateStr ?: "")
+        EntryKind.WALLPAPER -> stringResource(R.string.entry_wallpaper)
+        EntryKind.MOVIE -> if (isEdit) stringResource(R.string.entry_movie_edit) else stringResource(R.string.entry_movie_new)
+        EntryKind.SHOW -> if (isEdit) stringResource(R.string.entry_show_edit) else stringResource(R.string.entry_show_new)
+        EntryKind.TASK -> if (isEdit) stringResource(R.string.entry_task_edit) else stringResource(R.string.entry_task_new)
+        EntryKind.GROCERY -> if (isEdit) stringResource(R.string.entry_grocery_edit) else stringResource(R.string.entry_grocery_new)
+        EntryKind.EVENT -> stringResource(
+            if (isEdit) R.string.entry_event_edit else R.string.entry_event_new,
+            formatDate(form.dateStr ?: "")
+        )
     }
 
     fun submit() {
@@ -968,14 +982,14 @@ private fun EntryFormOverlay(
                     .padding(horizontal = 18.dp, vertical = 14.dp),
                 decorationBox = { inner ->
                     Box {
-                        if (text.isEmpty()) Text(text = "Escribe aquí…", fontSize = 22.sp, color = subtextColor)
+                        if (text.isEmpty()) Text(text = stringResource(R.string.entry_placeholder), fontSize = 22.sp, color = subtextColor)
                         inner()
                     }
                 }
             )
 
             if (isEvent) {
-                Text(text = "Hora (opcional)", fontSize = 13.sp, color = subtextColor, fontWeight = FontWeight.Medium)
+                Text(text = stringResource(R.string.entry_time_label), fontSize = 13.sp, color = subtextColor, fontWeight = FontWeight.Medium)
                 var timeFocused by remember { mutableStateOf(false) }
                 androidx.compose.foundation.text.BasicTextField(
                     value = timeText,
@@ -1056,7 +1070,7 @@ private fun EntryFormOverlay(
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                text = (if (isSelected) "✓ " else "") + option.ifEmpty { "Sin asignar" },
+                                text = (if (isSelected) "✓ " else "") + option.ifEmpty { stringResource(R.string.entry_option_unassigned) },
                                 fontSize = 15.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (chipFocused) Color.Black else titleColor
@@ -1096,7 +1110,7 @@ private fun EntryFormOverlay(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = (if (repeat) "☑" else "☐") + "  ↻ Repetir cada año",
+                        text = (if (repeat) "☑" else "☐") + "  " + stringResource(R.string.entry_repeat_yearly),
                         fontSize = 15.sp,
                         fontWeight = if (repeat) FontWeight.Bold else FontWeight.Medium,
                         color = if (repeatFocused) Color.Black else titleColor
@@ -1107,10 +1121,10 @@ private fun EntryFormOverlay(
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 OverlayButton(
                     label = when {
-                        form.kind == EntryKind.WALLPAPER -> "🔎 Buscar"
-                        isWatch && (!isEdit || text.trim() != form.initialText.trim()) -> "🔎 Buscar"
-                        isEdit -> "✓ Guardar"
-                        else -> "✓ Añadir"
+                        form.kind == EntryKind.WALLPAPER -> stringResource(R.string.common_search)
+                        isWatch && (!isEdit || text.trim() != form.initialText.trim()) -> stringResource(R.string.common_search)
+                        isEdit -> stringResource(R.string.entry_save)
+                        else -> stringResource(R.string.entry_add)
                     },
                     focused = addFocused,
                     isDarkMode = isDarkMode,
@@ -1126,7 +1140,7 @@ private fun EntryFormOverlay(
                         .onFocusChanged { addFocused = it.isFocused; if (it.isFocused) focusPoint = addPoint }
                 )
                 OverlayButton(
-                    label = "✕ Cancelar",
+                    label = stringResource(R.string.entry_cancel),
                     focused = cancelFocused,
                     isDarkMode = isDarkMode,
                     onClick = onCancel,
@@ -1156,12 +1170,12 @@ private fun NotionSettingsOverlay(
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     val labels = listOf(
-        "Token de la integración",
-        "Base de datos: Calendario",
-        "Base de datos: Tareas",
-        "Base de datos: Compra",
-        "Base de datos: Películas",
-        "Base de datos: Series"
+        stringResource(R.string.settings_notion_token),
+        stringResource(R.string.settings_notion_db_calendar),
+        stringResource(R.string.settings_notion_db_todos),
+        stringResource(R.string.settings_notion_db_shopping),
+        stringResource(R.string.settings_notion_db_movies),
+        stringResource(R.string.settings_notion_db_shows)
     )
     val values = remember(ui) {
         mutableStateListOf(ui.token, ui.ids.calendar, ui.ids.todos, ui.ids.shopping, ui.ids.movies, ui.ids.shows)
@@ -1195,9 +1209,9 @@ private fun NotionSettingsOverlay(
                 .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
                 .padding(20.dp)
         ) {
-            Text(text = "🔗 Bases de Notion", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = titleColor)
+            Text(text = stringResource(R.string.settings_notion_title), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = titleColor)
             Text(
-                text = "Pega o escribe cada ID. Un campo vacío conserva su valor actual. ▲ ▼ cambian de campo",
+                text = stringResource(R.string.settings_notion_hint),
                 fontSize = 12.sp,
                 color = subtextColor
             )
@@ -1238,7 +1252,7 @@ private fun NotionSettingsOverlay(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 OverlayButton(
-                    label = "✓ Guardar",
+                    label = stringResource(R.string.entry_save),
                     focused = saveFocused,
                     isDarkMode = isDarkMode,
                     onClick = {
@@ -1258,7 +1272,7 @@ private fun NotionSettingsOverlay(
                         .onFocusChanged { saveFocused = it.isFocused }
                 )
                 OverlayButton(
-                    label = "✕ Cancelar",
+                    label = stringResource(R.string.entry_cancel),
                     focused = cancelFocused,
                     isDarkMode = isDarkMode,
                     onClick = onCancel,
@@ -1391,12 +1405,12 @@ fun WeekStrip(weather: WeatherInfo, events: List<CalendarEvent>, isDarkMode: Boo
     val eventsSnapshot = events.toList()
     val dayPills = remember(dayStamp, eventsSnapshot) {
         val sdfDate = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val sdfDayName = SimpleDateFormat("EEE", Locale("es", "ES"))
+        val sdfDayName = SimpleDateFormat("EEE", Locale.getDefault())
         (0..6).map { offset ->
             val dayCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
             val dateStr = sdfDate.format(dayCal.time)
             DayPillInfo(
-                dayLabel = if (offset == 0) "HOY" else sdfDayName.format(dayCal.time).uppercase().take(3),
+                dayLabel = sdfDayName.format(dayCal.time).uppercase().take(3),
                 dayNum = dayCal.get(Calendar.DAY_OF_MONTH),
                 isToday = offset == 0,
                 events = eventsSnapshot.orderedForDay(dateStr)
@@ -1443,7 +1457,7 @@ fun WeekStrip(weather: WeatherInfo, events: List<CalendarEvent>, isDarkMode: Boo
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = pill.dayLabel,
+                        text = if (pill.isToday) stringResource(R.string.calendar_today) else pill.dayLabel,
                         fontWeight = FontWeight.Bold,
                         color = if (pill.isToday) (if (isDarkMode) FocusCyan else Color(0xFF0369A1)) else mutedColor,
                         fontSize = 11.sp
@@ -1468,7 +1482,11 @@ fun WeekStrip(weather: WeatherInfo, events: List<CalendarEvent>, isDarkMode: Boo
                     shown.forEach { EventChip(it, isDarkMode) }
                     if (overflow) {
                         Text(
-                            text = "+${pill.events.size - shown.size} más",
+                            text = pluralStringResource(
+                                R.plurals.events_more,
+                                pill.events.size - shown.size,
+                                pill.events.size - shown.size
+                            ),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = mutedColor
@@ -1545,7 +1563,7 @@ fun RefinedFavoritesDock(
 @Composable
 fun AmbientClockHero(textColor: Color) {
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    val dateFormat = remember { SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy", Locale("es", "ES")) }
+    val dateFormat = remember { SimpleDateFormat(localizedDateFormat("EEEE, d 'de' MMMM 'de' yyyy"), Locale.getDefault()) }
     val clockShadow = androidx.compose.ui.graphics.Shadow(
         if (textColor == Color.White) Color(0xAA000000) else Color(0xAAFFFFFF),
         blurRadius = 14f
@@ -1581,7 +1599,7 @@ fun AmbientClockHero(textColor: Color) {
 private fun StaleDataBadge(isDarkMode: Boolean) {
     val textColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     Text(
-        text = "sin conexión",
+        text = stringResource(R.string.home_offline),
         color = textColor,
         fontSize = 12.sp,
         modifier = Modifier
@@ -1629,11 +1647,11 @@ private fun NextEventBanner(events: List<CalendarEvent>, isDarkMode: Boolean) {
         ?: return
     val accent = eventAccent(next.event.type)
     val dayLabel = when (next.dateStr) {
-        today -> "Hoy"
-        tomorrow -> "Mañana"
-        else -> formatDateEs(next.dateStr)
+        today -> stringResource(R.string.day_today)
+        tomorrow -> stringResource(R.string.day_tomorrow)
+        else -> formatDate(next.dateStr)
     }
-    val timeLabel = next.event.time?.let { " a las $it" } ?: ""
+    val timeLabel = next.event.time?.let { stringResource(R.string.day_at_time, it) } ?: ""
     val emoji = eventEmoji(next.event.type).ifBlank { "⏰" }.trim()
     Row(
         modifier = Modifier
@@ -1646,7 +1664,13 @@ private fun NextEventBanner(events: List<CalendarEvent>, isDarkMode: Boolean) {
     ) {
         Text(text = emoji, fontSize = 20.sp)
         Text(
-            text = "Próximo: ${next.event.title} · $dayLabel$timeLabel",
+            text = stringResource(
+                R.string.event_line,
+                stringResource(R.string.day_next),
+                next.event.title,
+                dayLabel,
+                timeLabel
+            ),
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = if (isDarkMode) Color.White else Color(0xFF0F172A),
@@ -1696,7 +1720,7 @@ fun SettingsWallpaperScreen(
             .padding(ScreenPadding)
     ) {
         Text(
-            text = "Ajustes & Personalización",
+            text = stringResource(R.string.settings_title),
             color = titleColor,
             fontSize = 30.sp,
             fontWeight = FontWeight.Light
@@ -1720,7 +1744,7 @@ fun SettingsWallpaperScreen(
                     .border(1.5.dp, cardBorder, RoundedCornerShape(20.dp))
                     .padding(24.dp)
             ) {
-                Text(text = "🌓 Modo de Color", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
+                Text(text = stringResource(R.string.settings_color_mode), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
                 Spacer(modifier = Modifier.height(14.dp))
 
                 LazyColumn(
@@ -1748,8 +1772,8 @@ fun SettingsWallpaperScreen(
                         ) {
                             Text(text = "🌙", fontSize = 24.sp)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "Modo Oscuro", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                                Text(text = "Ideal para noche y fondos oscuros", fontSize = 12.sp, color = subtextColor)
+                                Text(text = stringResource(R.string.settings_dark_mode), fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = stringResource(R.string.settings_dark_mode_sub), fontSize = 12.sp, color = subtextColor)
                             }
                             if (isDarkMode) {
                                 Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -1777,8 +1801,8 @@ fun SettingsWallpaperScreen(
                         ) {
                             Text(text = "☀️", fontSize = 24.sp)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "Modo Claro", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                                Text(text = "Alto contraste para fondos iluminados", fontSize = 12.sp, color = subtextColor)
+                                Text(text = stringResource(R.string.settings_light_mode), fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = stringResource(R.string.settings_light_mode_sub), fontSize = 12.sp, color = subtextColor)
                             }
                             if (!isDarkMode) {
                                 Text(text = "✓", color = FocusCyan, fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -1814,8 +1838,8 @@ fun SettingsWallpaperScreen(
                         ) {
                             Text(text = "⚙️", fontSize = 24.sp)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "Ajustes de TV", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                                Text(text = "WiFi, Pantalla, Sonido y Sistema Android", fontSize = 12.sp, color = subtextColor)
+                                Text(text = stringResource(R.string.settings_tv), fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = stringResource(R.string.settings_tv_sub), fontSize = 12.sp, color = subtextColor)
                             }
                             Text(text = "▶", color = subtextColor, fontSize = 16.sp)
                         }
@@ -1841,9 +1865,9 @@ fun SettingsWallpaperScreen(
                         ) {
                             Text(text = if (syncing) "⏳" else "🔄", fontSize = 24.sp)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "Sincronizar", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = stringResource(R.string.settings_sync), fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
                                 Text(
-                                    text = if (syncing) "Sincronizando…" else "Traer los datos de Notion ahora",
+                                    text = if (syncing) stringResource(R.string.settings_syncing) else stringResource(R.string.settings_sync_sub),
                                     fontSize = 12.sp,
                                     color = subtextColor
                                 )
@@ -1872,9 +1896,9 @@ fun SettingsWallpaperScreen(
                         ) {
                             Text(text = "🌦️", fontSize = 24.sp)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "Ciudad del tiempo", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = stringResource(R.string.settings_weather_city), fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
                                 Text(
-                                    text = "Tiempo de $weatherCity",
+                                    text = stringResource(R.string.settings_weather_city_sub, weatherCity),
                                     fontSize = 12.sp,
                                     color = subtextColor
                                 )
@@ -1903,8 +1927,8 @@ fun SettingsWallpaperScreen(
                         ) {
                             Text(text = "🔗", fontSize = 24.sp)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "Bases de Notion", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                                Text(text = "IDs de las bases de datos y token", fontSize = 12.sp, color = subtextColor)
+                                Text(text = stringResource(R.string.settings_notion), fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = stringResource(R.string.settings_notion_sub), fontSize = 12.sp, color = subtextColor)
                             }
                             Text(text = "▶", color = subtextColor, fontSize = 16.sp)
                         }
@@ -1930,8 +1954,8 @@ fun SettingsWallpaperScreen(
                         ) {
                             Text(text = "ℹ️", fontSize = 24.sp)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = "Créditos", fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
-                                Text(text = "Agradecimientos y servicios", fontSize = 12.sp, color = subtextColor)
+                                Text(text = stringResource(R.string.settings_credits), fontWeight = FontWeight.Bold, color = titleColor, fontSize = 16.sp)
+                                Text(text = stringResource(R.string.settings_credits_sub), fontSize = 12.sp, color = subtextColor)
                             }
                             Text(text = "▶", color = subtextColor, fontSize = 16.sp)
                         }
@@ -1954,16 +1978,17 @@ fun SettingsWallpaperScreen(
                     .border(1.5.dp, cardBorder, RoundedCornerShape(20.dp))
                     .padding(20.dp)
             ) {
-                Text(text = "🖼️ Fondos de Pantalla", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
+                Text(text = stringResource(R.string.settings_wallpapers_title), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
                 Text(
-                    text = if (wallpapersEditMode) "Pulsa OK sobre un fondo tuyo para quitarlo" else "${wallpapers.size} fondos",
+                    text = if (wallpapersEditMode) stringResource(R.string.settings_wallpapers_edit_hint)
+                    else pluralStringResource(R.plurals.wallpapers_count, wallpapers.size, wallpapers.size),
                     fontSize = 12.sp,
                     color = if (wallpapersEditMode) amber else subtextColor
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     HeaderChip(
-                        label = if (wallpapersEditMode) "✓ Listo" else "✎ Editar",
+                        label = if (wallpapersEditMode) stringResource(R.string.common_done) else stringResource(R.string.common_edit),
                         focused = focusedIndex == 7,
                         isDarkMode = isDarkMode,
                         titleColor = titleColor,
@@ -1971,8 +1996,8 @@ fun SettingsWallpaperScreen(
                         active = wallpapersEditMode,
                         onClick = onToggleWallpapersEdit
                     )
-                    HeaderChip("🔎 Buscar", focusedIndex == 8, isDarkMode, titleColor, cardBorder, onClick = onSearchWallpapers)
-                    HeaderChip("🎤 Dictar", focusedIndex == 9, isDarkMode, titleColor, cardBorder, onClick = onDictateWallpapers)
+                    HeaderChip(stringResource(R.string.common_search), focusedIndex == 8, isDarkMode, titleColor, cardBorder, onClick = onSearchWallpapers)
+                    HeaderChip(stringResource(R.string.common_dictate), focusedIndex == 9, isDarkMode, titleColor, cardBorder, onClick = onDictateWallpapers)
                 }
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -2022,13 +2047,13 @@ fun SettingsWallpaperScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (wall.subtitle.isNotEmpty()) {
-                                    Text(text = wall.subtitle, fontSize = 11.sp, color = subtextColor)
+                                if (wall.subtitleRes != 0) {
+                                    Text(text = stringResource(wall.subtitleRes), fontSize = 11.sp, color = subtextColor)
                                 }
                             }
                             when {
                                 removable -> Text(text = "🗑", fontSize = 16.sp, color = amber)
-                                isWallSelected -> Text(text = "✓ Activo", color = FocusCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                isWallSelected -> Text(text = stringResource(R.string.wallpaper_active), color = FocusCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -2067,15 +2092,15 @@ fun WallpaperSearchOverlay(
                 .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
                 .padding(18.dp)
         ) {
-            Text(text = "Fondos: «${ui.query}»", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = titleColor)
+            Text(text = stringResource(R.string.wallpaper_search_title, ui.query), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = titleColor)
             Text(
                 text = when {
                     ui.busy != null -> ui.busy
                     ui.message != null -> ui.message
-                    results == null -> "Buscando…"
-                    ui.failed -> "No se pudo buscar. Revisa la conexión."
-                    results.isEmpty() -> "Sin resultados. Prueba con otra búsqueda."
-                    else -> "OK pone el fondo en la tele. Puedes elegir varios. Atrás para salir."
+                    results == null -> stringResource(R.string.common_searching)
+                    ui.failed -> stringResource(R.string.wallpaper_search_failed)
+                    results.isEmpty() -> stringResource(R.string.wallpaper_search_empty)
+                    else -> stringResource(R.string.wallpaper_search_hint)
                 },
                 fontSize = 13.sp,
                 color = if (ui.message != null) FocusCyan else subtextColor
@@ -2089,7 +2114,7 @@ fun WallpaperSearchOverlay(
                         rowIdx.forEach { i ->
                             val focused = i == selectedIndex
                             val item = cells[i]
-                            val navLabel = if (i == results.size && ui.hasPrev) "◀ Antes" else "Más ▶"
+                            val navLabel = if (i == results.size && ui.hasPrev) stringResource(R.string.wallpaper_prev) else stringResource(R.string.wallpaper_more)
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -2207,13 +2232,16 @@ fun MonthCalendarScreen(
         }
     }
     val monthTitle = remember(monthOffset) {
-        SimpleDateFormat("MMMM yyyy", Locale("es", "ES")).format(now.time).replaceFirstChar { it.uppercase() }
+        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(now.time).replaceFirstChar { it.uppercase() }
     }
     val daysInMonth = remember(monthOffset) { now.getActualMaximum(Calendar.DAY_OF_MONTH) }
     val todayNum = if (monthOffset == 0) Calendar.getInstance().get(Calendar.DAY_OF_MONTH) else -1
     val emptyLeadingDays = remember(monthOffset) { (now.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7 }
     val weekCount = (emptyLeadingDays + daysInMonth + 6) / 7
-    val weekdayHeaders = listOf("LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM")
+    val weekdayHeaders = remember {
+        val locale = Locale.getDefault()
+        DayOfWeek.values().map { it.getDisplayName(TextStyle.SHORT, locale).uppercase() }
+    }
 
     Column(
         modifier = Modifier
@@ -2319,7 +2347,11 @@ fun MonthCalendarScreen(
                                 shown.forEach { EventChip(it, isDarkMode, compact = true) }
                                 if (overflow) {
                                     Text(
-                                        text = "+${dayEvents.size - shown.size} más",
+                                        text = pluralStringResource(
+                                            R.plurals.events_more,
+                                            dayEvents.size - shown.size,
+                                            dayEvents.size - shown.size
+                                        ),
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = subtextColor
@@ -2535,7 +2567,7 @@ private fun ListCard(
                 if (hasDice) {
                     HeaderActionBtn(
                         icon = "🎲",
-                        text = "Elegir",
+                        text = stringResource(R.string.list_choose),
                         focused = columnFocused && focusedIndex == -3,
                         isDarkMode = isDarkMode,
                         titleColor = titleColor,
@@ -2545,7 +2577,7 @@ private fun ListCard(
                 }
                 HeaderActionBtn(
                     icon = "+",
-                    text = "Añadir",
+                    text = stringResource(R.string.list_add),
                     focused = columnFocused && focusedIndex == -2,
                     isDarkMode = isDarkMode,
                     titleColor = titleColor,
@@ -2554,7 +2586,7 @@ private fun ListCard(
                 )
                 HeaderActionBtn(
                     icon = "🎤",
-                    text = "Dictar",
+                    text = stringResource(R.string.list_dictate),
                     focused = columnFocused && focusedIndex == -1,
                     isDarkMode = isDarkMode,
                     titleColor = titleColor,
@@ -2740,7 +2772,7 @@ fun FamilyListsScreen(
             .background(if (isDarkMode) Color(0xDD0F172A) else Color(0xE3F8FAFC))
             .padding(ScreenPadding)
     ) {
-        ScreenHeader("Tareas & Compra", titleColor)
+        ScreenHeader(stringResource(R.string.lists_title), titleColor)
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -2754,8 +2786,8 @@ fun FamilyListsScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                title = "📋 Tareas Familiares",
-                subtitle = "${visibleTodos.count { !it.completed }} pendientes",
+                title = stringResource(R.string.lists_tasks_title),
+                subtitle = pluralStringResource(R.plurals.tasks_pending, visibleTodos.count { !it.completed }, visibleTodos.count { !it.completed }),
                 rows = visibleTodos.map { ListRowData(it.id, it.text, it.completed, it.assignee, subtextColor) },
                 columnFocused = focusedColumn == 0,
                 focusedIndex = focusedTaskIndex,
@@ -2770,8 +2802,8 @@ fun FamilyListsScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                title = "🛒 Lista de la Compra",
-                subtitle = "${visibleGroceries.count { !it.completed }} artículos",
+                title = stringResource(R.string.lists_grocery_title),
+                subtitle = pluralStringResource(R.plurals.grocery_items, visibleGroceries.count { !it.completed }, visibleGroceries.count { !it.completed }),
                 rows = visibleGroceries.map { ListRowData(it.id, it.text, it.completed, it.category, groceryColor) },
                 columnFocused = focusedColumn == 1,
                 focusedIndex = focusedGroceryIndex,
@@ -2826,11 +2858,11 @@ fun AllAppsDrawerScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = "Aplicaciones", color = titleColor, fontSize = 30.sp, fontWeight = FontWeight.Light)
+            Text(text = stringResource(R.string.apps_title), color = titleColor, fontSize = 30.sp, fontWeight = FontWeight.Light)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                HeaderChip("⚙ Ajustes", focusedAppIndex == -2, isDarkMode, titleColor, cardBorder, onClick = onOpenSettings)
+                HeaderChip(stringResource(R.string.apps_settings), focusedAppIndex == -2, isDarkMode, titleColor, cardBorder, onClick = onOpenSettings)
                 HeaderChip(
-                    label = if (editMode) "✓ Listo" else "✎ Editar",
+                    label = if (editMode) stringResource(R.string.common_done) else stringResource(R.string.common_edit),
                     focused = focusedAppIndex == -1,
                     isDarkMode = isDarkMode,
                     titleColor = titleColor,
@@ -2845,7 +2877,7 @@ fun AllAppsDrawerScreen(
 
         Text(
             text = message
-                ?: if (editMode) "Pulsa OK sobre una app para añadirla o quitarla del inicio (${favoritePackages.size}/5)" else " ",
+                ?: if (editMode) stringResource(R.string.apps_edit_hint, favoritePackages.size) else " ",
             color = if (message != null) starColor else subtextColor,
             fontSize = 13.sp,
             fontWeight = if (message != null) FontWeight.Bold else FontWeight.Normal
@@ -2905,7 +2937,7 @@ fun AllAppsDrawerScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(text = app.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            text = if (editMode) (if (isFavorite) "Quitar de favoritas" else "Añadir a favoritas") else app.packageName,
+                            text = if (editMode) (if (isFavorite) stringResource(R.string.apps_remove_favorite) else stringResource(R.string.apps_add_favorite)) else app.packageName,
                             fontSize = 10.sp,
                             color = if (editMode) (if (isFavorite) starColor else subtextColor) else subtextColor,
                             maxLines = 1,
@@ -2954,7 +2986,7 @@ fun WatchScreen(watch: WatchState, actions: WatchActions, isDarkMode: Boolean) {
             .background(if (isDarkMode) Color(0xDD0F172A) else Color(0xE3F8FAFC))
             .padding(ScreenPadding)
     ) {
-        ScreenHeader("Películas & Series", titleColor)
+        ScreenHeader(stringResource(R.string.watch_title), titleColor)
         Spacer(modifier = Modifier.height(14.dp))
         Row(
             modifier = Modifier
@@ -2966,8 +2998,8 @@ fun WatchScreen(watch: WatchState, actions: WatchActions, isDarkMode: Boolean) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                title = "🎬 Películas",
-                subtitle = "${movies.count { !it.watched }} por ver",
+                title = stringResource(R.string.watch_movies_title),
+                subtitle = pluralStringResource(R.plurals.watch_unwatched, movies.count { !it.watched }, movies.count { !it.watched }),
                 rows = rows(watch.movies),
                 columnFocused = watch.focusedColumn == 0,
                 focusedIndex = watch.movieIndex,
@@ -2983,8 +3015,8 @@ fun WatchScreen(watch: WatchState, actions: WatchActions, isDarkMode: Boolean) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
-                title = "📺 Series",
-                subtitle = "${shows.count { !it.watched }} por ver",
+                title = stringResource(R.string.watch_shows_title),
+                subtitle = pluralStringResource(R.plurals.watch_unwatched, shows.count { !it.watched }, shows.count { !it.watched }),
                 rows = rows(watch.shows),
                 columnFocused = watch.focusedColumn == 1,
                 focusedIndex = watch.showIndex,
@@ -3031,7 +3063,7 @@ fun DiceOverlay(
             ) {
                 Text(text = "🎲", fontSize = 48.sp)
                 Text(
-                    text = "Sorteando sin discusiones familiares…",
+                    text = stringResource(R.string.dice_rolling),
                     fontSize = 18.sp,
                     color = subtextColor
                 )
@@ -3059,7 +3091,7 @@ fun DiceOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "🎲 La suerte ha decidido:",
+                        text = stringResource(R.string.dice_decided),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color(0xFFFBBF24)
@@ -3116,7 +3148,7 @@ fun DiceOverlay(
                                 )
                             }
                             Text(
-                                text = "Propuesta por ${ui.winner.who.ifBlank { "Familia" }}",
+                                text = stringResource(R.string.dice_suggested_by, ui.winner.who.ifBlank { stringResource(R.string.dice_family) }),
                                 fontSize = 13.sp,
                                 color = subtextColor
                             )
@@ -3132,7 +3164,7 @@ fun DiceOverlay(
                             )
                         } else {
                             Text(
-                                text = "Una excelente opción familiar para ver hoy, seleccionada al azar con igualdad de posibilidades para todos.",
+                                text = stringResource(R.string.dice_fallback),
                                 fontSize = 13.sp,
                                 color = subtextColor,
                                 maxLines = 3,
@@ -3147,13 +3179,13 @@ fun DiceOverlay(
                     horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)
                 ) {
                     OverlayButton(
-                        label = "▶ Ver ahora",
+                        label = stringResource(R.string.dice_watch),
                         focused = focusedIndex == 0,
                         isDarkMode = isDarkMode,
                         onClick = onWatch
                     )
                     OverlayButton(
-                        label = "🎲 Repetir sorteo",
+                        label = stringResource(R.string.dice_reroll),
                         focused = focusedIndex == 1,
                         isDarkMode = isDarkMode,
                         onClick = onReroll
@@ -3194,16 +3226,16 @@ fun SearchOverlay(
                 .padding(20.dp)
         ) {
             Text(
-                text = "${if (ui.isShow) "Serie" else "Película"}: «${ui.query}»",
+                text = stringResource(if (ui.isShow) R.string.search_show_title else R.string.search_movie_title, ui.query),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = titleColor
             )
             when {
-                results == null -> Text(text = "Buscando…", fontSize = 15.sp, color = subtextColor)
-                ui.failed -> Text(text = "No se pudo buscar. Puedes añadir solo el título.", fontSize = 15.sp, color = subtextColor)
-                results.isEmpty() -> Text(text = "Sin resultados. Puedes añadir solo el título.", fontSize = 15.sp, color = subtextColor)
-                else -> Text(text = "Elige el correcto con OK", fontSize = 13.sp, color = subtextColor)
+                results == null -> Text(text = stringResource(R.string.common_searching), fontSize = 15.sp, color = subtextColor)
+                ui.failed -> Text(text = stringResource(R.string.search_failed), fontSize = 15.sp, color = subtextColor)
+                results.isEmpty() -> Text(text = stringResource(R.string.search_empty), fontSize = 15.sp, color = subtextColor)
+                else -> Text(text = stringResource(R.string.search_hint), fontSize = 13.sp, color = subtextColor)
             }
             if (results != null) {
                 (0 until cells).chunked(5).forEach { rowCells ->
@@ -3246,7 +3278,7 @@ fun SearchOverlay(
                                     }
                                 }
                                 Text(
-                                    text = result?.title ?: "Solo el título",
+                                    text = result?.title ?: stringResource(R.string.search_title_only),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = titleColor,
@@ -3256,7 +3288,7 @@ fun SearchOverlay(
                                     lineHeight = 14.sp
                                 )
                                 Text(
-                                    text = if (result == null) "sin carátula" else listOfNotNull(
+                                    text = if (result == null) stringResource(R.string.search_no_poster) else listOfNotNull(
                                         result.year?.toString(),
                                         result.rating?.let { "★ %.1f".format(Locale.US, it) }
                                     ).joinToString("  "),
@@ -3302,16 +3334,16 @@ fun ProvidersOverlay(
                 .padding(20.dp)
         ) {
             Text(
-                text = "Dónde ver: «${ui.title}»",
+                text = stringResource(R.string.providers_title, ui.title),
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = titleColor
             )
             when {
-                ui.loading -> Text(text = "Buscando servicios…", fontSize = 15.sp, color = subtextColor)
-                ui.failed -> Text(text = "No se pudieron cargar los servicios.", fontSize = 15.sp, color = subtextColor)
-                ui.providers.isEmpty() -> Text(text = "Sin servicios disponibles en España ahora.", fontSize = 15.sp, color = subtextColor)
-                else -> Text(text = "Elige un servicio con OK", fontSize = 13.sp, color = subtextColor)
+                ui.loading -> Text(text = stringResource(R.string.providers_loading), fontSize = 15.sp, color = subtextColor)
+                ui.failed -> Text(text = stringResource(R.string.providers_failed), fontSize = 15.sp, color = subtextColor)
+                ui.providers.isEmpty() -> Text(text = stringResource(R.string.providers_empty), fontSize = 15.sp, color = subtextColor)
+                else -> Text(text = stringResource(R.string.providers_hint), fontSize = 13.sp, color = subtextColor)
             }
             if (!ui.loading && !ui.failed && ui.providers.isNotEmpty()) {
                 (0 until cells).chunked(4).forEach { rowCells ->
@@ -3359,7 +3391,7 @@ fun ProvidersOverlay(
                                     }
                                 }
                                 Text(
-                                    text = provider?.name ?: "Ver en la web",
+                                    text = provider?.name ?: stringResource(R.string.provider_web),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = titleColor,
@@ -3371,7 +3403,7 @@ fun ProvidersOverlay(
                                 if (provider != null) {
                                     val installed = ui.installedNames.any { it.equals(provider.name, ignoreCase = true) }
                                     Text(
-                                        text = if (installed) "Instalado" else ui.kindLabel(i),
+                                        text = if (installed) stringResource(R.string.provider_installed) else stringResource(ui.kindLabelRes(i)),
                                         fontSize = 11.sp,
                                         color = if (installed) FocusCyan else subtextColor
                                     )
@@ -3391,10 +3423,10 @@ fun CreditsOverlay(isDarkMode: Boolean, onDismiss: () -> Unit) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     val credits = listOf(
-        Triple("📺", "Watchmode", "Disponibilidad y enlaces de las plataformas de streaming"),
-        Triple("🎬", "TMDB", "Datos, carátulas y búsqueda de películas y series"),
-        Triple("🌦️", "Open-Meteo", "Predicción del tiempo"),
-        Triple("🔗", "Notion", "Sincronización de tareas, compra y calendario")
+        Triple("📺", "Watchmode", R.string.credits_watchmode),
+        Triple("🎬", "TMDB", R.string.credits_tmdb),
+        Triple("🌦️", "Open-Meteo", R.string.credits_openmeteo),
+        Triple("🔗", "Notion", R.string.credits_notion)
     )
     Box(
         modifier = Modifier
@@ -3412,9 +3444,9 @@ fun CreditsOverlay(isDarkMode: Boolean, onDismiss: () -> Unit) {
                 .border(1.5.dp, FocusCyan, RoundedCornerShape(24.dp))
                 .padding(28.dp)
         ) {
-            Text(text = "Créditos", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = titleColor)
-            Text(text = "Gracias a los servicios que hacen posible la app:", fontSize = 13.sp, color = subtextColor)
-            credits.forEach { (emoji, name, desc) ->
+            Text(text = stringResource(R.string.credits_title), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = titleColor)
+            Text(text = stringResource(R.string.credits_intro), fontSize = 13.sp, color = subtextColor)
+            credits.forEach { (emoji, name, descRes) ->
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -3422,17 +3454,17 @@ fun CreditsOverlay(isDarkMode: Boolean, onDismiss: () -> Unit) {
                     Text(text = emoji, fontSize = 24.sp)
                     Column {
                         Text(text = name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = titleColor)
-                        Text(text = desc, fontSize = 12.sp, color = subtextColor)
+                        Text(text = stringResource(descRes), fontSize = 12.sp, color = subtextColor)
                     }
                 }
             }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Family Launcher usa la API de TMDB pero no está respaldada ni certificada por TMDB. Disponibilidad de streaming por Watchmode.",
+                text = stringResource(R.string.credits_legal),
                 fontSize = 11.sp,
                 color = subtextColor
             )
-            Text(text = "Pulsa Atrás para cerrar", fontSize = 11.sp, color = subtextColor)
+            Text(text = stringResource(R.string.credits_close_hint), fontSize = 11.sp, color = subtextColor)
         }
     }
 }
