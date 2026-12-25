@@ -42,6 +42,21 @@ The build fails with a clear message if either variable is missing. Both secrets
 
 The release build is signed with your local `~/.android/debug.keystore`, which is fine for sideloading. Use the release build, not debug: a debuggable build runs several times slower on a Chromecast.
 
+## Continuous integration and releases
+
+GitHub Actions lives in `.github/workflows/`:
+
+- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and on pull requests: unit tests (`:app:testDebugUnitTest`) plus a release build (`:app:assembleRelease`). The signed APK is uploaded as the `family-board-tv-release` artifact and the test reports as `test-results`.
+- **Release** (`.github/workflows/release.yml`) runs when you push a `v*` tag. It runs the tests, builds the signed APK and the AAB (`:app:bundleRelease`), and publishes them to a GitHub Release with auto-generated notes.
+
+To cut a release, bump `versionCode` and `versionName` in `app/build.gradle.kts`, commit on `main`, then tag and push:
+
+```bash
+git tag v1.3.0 && git push origin v1.3.0
+```
+
+The build needs three secrets, set once as repository secrets (they are compiled into the APK via `BuildConfig`): `PERSONAL_NOTION`, `TMDB_API_KEY` and `WATCHMODE_API_KEY`. Locally they come from the git-ignored `.env`.
+
 ## Baseline profile
 
 The `:baselineprofile` module (androidx.baselineprofile plugin 1.3.4) generates `app/src/main/generated/baselineProfiles/baseline-prof.txt` and `startup-prof.txt`, which AGP compiles into `assets/dexopt/baseline.prof` in the release APK so ART precompiles the startup and first-render paths instead of JIT-ing them on the TV. The committed profile was generated headless on a Gradle Managed Device (Pixel 6, API 34). It captures cold start plus the first remote navigation (DPAD right ×8, then down), i.e. the home screen, the dock and the calendar strip.

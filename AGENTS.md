@@ -9,6 +9,7 @@ Repo-level notes for agents working on Family Launcher. See `README.md` for the 
 - The app's Notion token is the **family** integration `ntn_1232260435…` (it sees the five family databases: TODO, Shopping list, Calendario, Películas, Series). The `ntn_4606…` tokens in the history belong to the ProFinda work integration and 404 on the family DBs, which is why earlier builds showed "sin conexión". The TMDB key is `5ad61f00…` (32-char hex).
 - Build without exporting anything: `./gradlew :app:assembleRelease`. To override for one build, export the vars first: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` then build. The release APK lands at `app/build/outputs/apk/release/app-release.apk`.
 - Unit tests: `./gradlew :app:testDebugUnitTest`.
+- CI (`.github/workflows/ci.yml`) runs tests + `:app:assembleRelease` on push to `main` and PRs; `release.yml` publishes APK + AAB to a GitHub Release on `v*` tags. Both need the repo secrets `PERSONAL_NOTION`, `TMDB_API_KEY`, `WATCHMODE_API_KEY` (already set). See README "Continuous integration and releases".
 - Real tokens also live in 1Password, but `op`/`op-agent` can time out on Touch ID (`op whoami` said "account is not signed in" in Dec 2026); `.env` removes that dependency.
 
 ## Data layer
