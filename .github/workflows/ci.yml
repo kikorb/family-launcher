@@ -45,7 +45,7 @@ jobs:
           fi
 
       - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest
+        run: ./gradlew testDebugUnitTest
 
       - name: Assemble release APK
         run: ./gradlew :app:assembleRelease
@@ -63,7 +63,7 @@ jobs:
         with:
           name: test-results
           path: |
-            app/build/test-results/**/*.xml
-            app/build/reports/tests/**
+            */build/test-results/**/*.xml
+            */build/reports/tests/**
           if-no-files-found: ignore
           retention-days: 14

@@ -40,7 +40,7 @@ jobs:
           fi
 
       - name: Tests, APK and AAB
-        run: ./gradlew :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
+        run: ./gradlew testDebugUnitTest :app:assembleRelease :app:bundleRelease
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

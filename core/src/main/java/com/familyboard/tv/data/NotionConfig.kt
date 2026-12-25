@@ -48,8 +48,3 @@ data class NotionDbIds(
 }
 
 private fun String.orFallback(fallback: String): String = trim().takeIf { it.isNotEmpty() } ?: fallback
-
-data class NotionSettingsUi(
-    val ids: NotionDbIds,
-    val token: String
-)

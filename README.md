@@ -26,7 +26,7 @@ Create a Notion integration, share three databases with it, and export its token
 
 Film and show metadata comes from [TMDB](https://www.themoviedb.org/) (IMDb and FilmAffinity have no usable public API). Create a free key at themoviedb.org/settings/api.
 
-The database IDs are constants in `app/src/main/java/com/familyboard/tv/data/NotionClient.kt`. Replace them with yours. Select options are read from the databases at runtime and cached, so adding a person or a type in Notion makes it available on the TV.
+The database IDs are constants in `core/src/main/java/com/familyboard/tv/data/NotionConfig.kt`. Replace them with yours. Select options are read from the databases at runtime and cached, so adding a person or a type in Notion makes it available on the TV.
 
 ## Build
 
@@ -42,11 +42,13 @@ The build fails with a clear message if either variable is missing. Both secrets
 
 The release build is signed with your local `~/.android/debug.keystore`, which is fine for sideloading. Use the release build, not debug: a debuggable build runs several times slower on a Chromecast.
 
+The shared data layer (Room, Notion sync, domain models) lives in the `:core` library module; `:app` keeps the TV UI and the TMDB/Watchmode/Wallpaper/Weather clients.
+
 ## Continuous integration and releases
 
 GitHub Actions lives in `.github/workflows/`:
 
-- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and on pull requests: unit tests (`:app:testDebugUnitTest`) plus a release build (`:app:assembleRelease`). The signed APK is uploaded as the `family-board-tv-release` artifact and the test reports as `test-results`.
+- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and on pull requests: unit tests (`testDebugUnitTest`, across `:core` and `:app`) plus a release build (`:app:assembleRelease`). The signed APK is uploaded as the `family-board-tv-release` artifact and the test reports as `test-results`.
 - **Release** (`.github/workflows/release.yml`) runs when you push a `v*` tag. It runs the tests, builds the signed APK and the AAB (`:app:bundleRelease`), and publishes them to a GitHub Release with auto-generated notes.
 
 To cut a release, bump `versionCode` and `versionName` in `app/build.gradle.kts`, commit on `main`, then tag and push:
