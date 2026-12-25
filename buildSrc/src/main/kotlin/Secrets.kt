@@ -2,8 +2,14 @@ package secrets
 
 import java.io.File
 
+private val repoRoot: File by lazy {
+    generateSequence(File(System.getProperty("user.dir"))) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").exists() }
+        ?: File(System.getProperty("user.dir"))
+}
+
 private val dotenv: Map<String, String> by lazy {
-    val file = File(".env")
+    val file = File(repoRoot, ".env")
     if (!file.exists()) emptyMap()
     else file.readLines().mapNotNull { line ->
         val trimmed = line.trim()

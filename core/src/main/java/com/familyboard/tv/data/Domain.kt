@@ -1,5 +1,3 @@
-@file:JvmName("DomainModels")
-
 package com.familyboard.tv.data
 
 import android.graphics.Bitmap

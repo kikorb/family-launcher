@@ -3374,10 +3374,11 @@ fun ProvidersOverlay(
                                         .background(if (isDarkMode) Color(0x33FFFFFF) else Color(0x14000000)),
                                     contentAlignment = Alignment.Center
                                 ) {
+                                    val icon = provider?.iconBitmap
                                     when {
-                                        provider != null && provider.iconBitmap != null -> Image(
-                                            bitmap = provider.iconBitmap!!.asImageBitmap(),
-                                            contentDescription = provider.name,
+                                        icon != null -> Image(
+                                            bitmap = icon.asImageBitmap(),
+                                            contentDescription = provider?.name,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
                                         )
