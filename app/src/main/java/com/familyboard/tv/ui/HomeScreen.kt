@@ -3376,7 +3376,7 @@ fun ProvidersOverlay(
                                 ) {
                                     when {
                                         provider != null && provider.iconBitmap != null -> Image(
-                                            bitmap = provider.iconBitmap.asImageBitmap(),
+                                            bitmap = provider.iconBitmap!!.asImageBitmap(),
                                             contentDescription = provider.name,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()

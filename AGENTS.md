@@ -8,13 +8,14 @@ Repo-level notes for agents working on Family Launcher. See `README.md` for the 
 - Secrets live in the repo-root `.env` (git-ignored, never committed): `PERSONAL_NOTION=<ntn_ token>` and `TMDB_API_KEY=<key>`. `app/build.gradle.kts` reads it as a fallback, so env vars win and `.env` is the default.
 - The app's Notion token is the **family** integration `ntn_1232260435…` (it sees the five family databases: TODO, Shopping list, Calendario, Películas, Series). The `ntn_4606…` tokens in the history belong to the ProFinda work integration and 404 on the family DBs, which is why earlier builds showed "sin conexión". The TMDB key is `5ad61f00…` (32-char hex).
 - Build without exporting anything: `./gradlew :app:assembleRelease`. To override for one build, export the vars first: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` then build. The release APK lands at `app/build/outputs/apk/release/app-release.apk`.
-- Unit tests: `./gradlew :app:testDebugUnitTest`.
+- Unit tests: `./gradlew testDebugUnitTest` (runs the `:core` and `:app` suites).
 - CI (`.github/workflows/ci.yml`) runs tests + `:app:assembleRelease` on push to `main` and PRs; `release.yml` publishes APK + AAB to a GitHub Release on `v*` tags. Both need the repo secrets `PERSONAL_NOTION`, `TMDB_API_KEY`, `WATCHMODE_API_KEY` (already set). See README "Continuous integration and releases".
 - Real tokens also live in 1Password, but `op`/`op-agent` can time out on Touch ID (`op whoami` said "account is not signed in" in Dec 2026); `.env` removes that dependency.
 
 ## Data layer
 
-- Room is the source of truth (`app/src/main/java/com/familyboard/tv/data/local/`): `FamilyDatabase` with one table per kind (tasks, groceries, events, watch). Every UI mutation writes locally first (`dirty = true`) and `FamilyRepository.pushDirty` pushes it to Notion; `sync()` pushes dirty rows, pulls, and merges via `SyncMerge` (dirty local rows win, clean local rows missing remotely are dropped).
+- `:core` (android-library, namespace `com.familyboard.tv.core`) is the shared data layer: Room (FamilyDatabase, entities, DAOs), FamilyRepository + SyncMerge, the Notion sync adapter (NotionApi, NotionClient, NotionConfig) and the domain models with their pure helpers. Both the TV app and the future phone app depend on it; TV-only clients (TMDB, Watchmode, Wallpaper, Weather) and all UI stay in `:app`.
+- Room is the source of truth (`core/src/main/java/com/familyboard/tv/data/local/`): `FamilyDatabase` with one table per kind (tasks, groceries, events, watch). Every UI mutation writes locally first (`dirty = true`) and `FamilyRepository.pushDirty` pushes it to Notion; `sync()` pushes dirty rows, pulls, and merges via `SyncMerge` (dirty local rows win, clean local rows missing remotely are dropped).
 - Notion is one sync adapter behind `NotionApi` (implemented by `NotionClient`). A future backend only implements that interface. An id prefixed `local_` means "not created remotely yet"; a successful create renames the row to the Notion page id.
 - `NotionCache` (the old JSON snapshot) is gone; the DB is the offline cache. `staleDataState` still drives the stale badge, set from `repository.hasData()` plus sync results.
 - Robolectric tests cover the repository against an in-memory DB and a `FakeNotionApi`; the merge rules are pure (`SyncMergeTest`).

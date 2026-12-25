@@ -1,27 +1,11 @@
+import secrets.secret
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.devtools.ksp")
     id("androidx.baselineprofile")
 }
-
-val dotenvFile = rootProject.file(".env")
-val dotenv: Map<String, String> = if (dotenvFile.exists()) {
-    dotenvFile.readLines().mapNotNull { line ->
-        val trimmed = line.trim()
-        if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-            null
-        } else {
-            trimmed.substringBefore('=').trim() to trimmed.substringAfter('=', "").trim()
-        }
-    }.toMap()
-} else {
-    emptyMap()
-}
-
-fun secret(name: String): String =
-    System.getenv(name)?.takeIf { it.isNotBlank() } ?: dotenv[name].orEmpty()
 
 android {
     namespace = "com.familyboard.tv"
@@ -101,15 +85,12 @@ dependencies {
     // Coil for Compose (Image/Wallpaper loading)
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // Coroutines & OkHttp (for Notion API & Open-Meteo Weather)
+    implementation(project(":core"))
+
+    // Coroutines & OkHttp (for the TMDB/Watchmode/Wallpaper/Weather clients)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.json:json:20240303")
-
-    // Room: local source of truth, Notion is a sync adapter
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
