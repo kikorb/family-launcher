@@ -66,6 +66,10 @@
     <string name="tasks_empty_hint">Añade la primera tarea de la familia</string>
     <string name="task_field_text">Tarea</string>
     <string name="task_field_assignee">Quién</string>
+    <string name="task_field_due">Fecha límite</string>
+    <string name="task_due_none">Sin fecha</string>
+    <string name="task_due_clear">Quitar fecha</string>
+    <string name="task_kind_chip">Tarea</string>
     <string name="task_new_title">Nueva tarea</string>
     <string name="task_edit_title">Editar tarea</string>
 
@@ -79,7 +83,7 @@
 
     <!-- Calendar -->
     <string name="calendar_today">Hoy</string>
-    <string name="calendar_empty_title">Sin eventos</string>
+    <string name="calendar_empty_title">Sin eventos ni tareas</string>
     <string name="calendar_empty_hint">Elige un día y añade algo</string>
     <string name="event_new_title">Nuevo evento</string>
     <string name="event_edit_title">Editar evento</string>

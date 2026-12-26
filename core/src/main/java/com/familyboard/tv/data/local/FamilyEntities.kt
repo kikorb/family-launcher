@@ -10,6 +10,7 @@ data class TaskEntity(
     val assignee: String?,
     val completed: Boolean,
     val completedAt: Long?,
+    val dueDate: String?,
     val dirty: Boolean,
     val deleted: Boolean
 )

@@ -15,10 +15,11 @@ class NotionDatabaseSchemaTest {
     @Test
     fun `the todos schema mirrors the writers`() {
         val schema = databaseSchema(DatabaseKind.TODOS)
-        assertEquals(setOf("Qué", "Status", "Quién"), schema.keys().asSequence().toSet())
+        assertEquals(setOf("Qué", "Status", "Quién", "Fecha límite"), schema.keys().asSequence().toSet())
         assertEquals("title", schema.typeOf("Qué"))
         assertEquals("status", schema.typeOf("Status"))
         assertEquals("select", schema.typeOf("Quién"))
+        assertEquals("date", schema.typeOf("Fecha límite"))
     }
 
     @Test

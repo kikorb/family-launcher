@@ -36,6 +36,7 @@ class NotionClient : NotionApi {
         private const val NOTION_VERSION = "2022-06-28"
         private const val REPEAT_PROPERTY = "Repetir cada año"
         private const val TIME_PROPERTY = "Hora"
+        private const val DUE_PROPERTY = "Fecha límite"
         private const val SEVEN_DAYS_MS = 7L * 24L * 60L * 60L * 1000L
         private const val MAX_PAGES = 5
     }
@@ -198,6 +199,8 @@ class NotionClient : NotionApi {
             if (!calendarProps.has(REPEAT_PROPERTY)) addRepeatProperty(token)
             if (!calendarProps.has(TIME_PROPERTY)) addTimeProperty(token)
         }
+        val todosProps = databasePropertiesOrNull(dbIds.todos, token)
+        if (todosProps != null && !todosProps.has(DUE_PROPERTY)) addDueProperty(token)
         return NotionOptions(
             who = selectOptions(databasePropertiesOrNull(dbIds.todos, token), "Quién"),
             groceryTypes = selectOptions(databasePropertiesOrNull(dbIds.shopping, token), "Type"),
@@ -219,6 +222,22 @@ class NotionClient : NotionApi {
             .toString().toRequestBody(JSON)
         client.newCall(request("$NOTION_BASE/databases/$dbIds.calendar", token).patch(body).build()).execute().close()
     }
+
+    private fun addDueProperty(token: String) {
+        val body = JSONObject()
+            .put("properties", JSONObject().put(DUE_PROPERTY, JSONObject().put("date", JSONObject())))
+            .toString().toRequestBody(JSON)
+        client.newCall(request("$NOTION_BASE/databases/$dbIds.todos", token).patch(body).build()).execute().close()
+    }
+
+    private fun dateProperty(date: String?): JSONObject = JSONObject().put(
+        "date",
+        if (date.isNullOrBlank()) JSONObject.NULL else JSONObject().put("start", date)
+    )
+
+    private fun dateStartOf(props: JSONObject, name: String): String? =
+        props.optJSONObject(name)?.optJSONObject("date")?.optString("start", "")
+            .orEmpty().take(10).ifEmpty { null }
 
     private fun richTextOf(props: JSONObject, name: String): String {
         val arr = props.optJSONObject(name)?.optJSONArray("rich_text") ?: return ""
@@ -343,7 +362,13 @@ class NotionClient : NotionApi {
             val isDone = status.equals("Done", ignoreCase = true) || status.equals("Completed", ignoreCase = true)
             val lastEdited = parseIsoTimestamp(item.optString("last_edited_time"))
             if (isDone && now - lastEdited > SEVEN_DAYS_MS) continue
-            if (title.isNotEmpty()) out.add(FamilyTask(item.optString("id"), title, who, isDone, if (isDone) lastEdited else null))
+            if (title.isNotEmpty()) out.add(
+                FamilyTask(
+                    item.optString("id"), title, who, isDone,
+                    if (isDone) lastEdited else null,
+                    dateStartOf(props, DUE_PROPERTY)
+                )
+            )
         }
         return out.sortedBy { it.completed }
     }
@@ -398,10 +423,11 @@ class NotionClient : NotionApi {
         patchPage(pageId, JSONObject().put("Purchased", JSONObject().put("checkbox", isPurchased)), token)
     }
 
-    override suspend fun createTask(text: String, who: String?, token: String): String? = withContext(Dispatchers.IO) {
+    override suspend fun createTask(text: String, who: String?, dueDate: String?, token: String): String? = withContext(Dispatchers.IO) {
         val props = JSONObject()
             .put("Qué", titleProperty(text))
             .put("Status", JSONObject().put("status", JSONObject().put("name", "Not started")))
+            .put(DUE_PROPERTY, dateProperty(dueDate))
         if (!who.isNullOrBlank()) props.put("Quién", selectProperty(who))
         createPage(dbIds.todos, props, token)
     }
@@ -424,8 +450,15 @@ class NotionClient : NotionApi {
         createPage(dbIds.calendar, props, token)
     }
 
-    override suspend fun updateTask(pageId: String, text: String, who: String?, token: String): Boolean = withContext(Dispatchers.IO) {
-        patchPage(pageId, JSONObject().put("Qué", titleProperty(text)).put("Quién", selectProperty(who)), token)
+    override suspend fun updateTask(pageId: String, text: String, who: String?, dueDate: String?, token: String): Boolean = withContext(Dispatchers.IO) {
+        patchPage(
+            pageId,
+            JSONObject()
+                .put("Qué", titleProperty(text))
+                .put("Quién", selectProperty(who))
+                .put(DUE_PROPERTY, dateProperty(dueDate)),
+            token
+        )
     }
 
     override suspend fun updateGrocery(pageId: String, text: String, type: String?, token: String): Boolean = withContext(Dispatchers.IO) {

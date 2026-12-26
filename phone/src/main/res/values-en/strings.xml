@@ -66,6 +66,10 @@
     <string name="tasks_empty_hint">Add the first family task</string>
     <string name="task_field_text">Task</string>
     <string name="task_field_assignee">Who</string>
+    <string name="task_field_due">Due date</string>
+    <string name="task_due_none">No date</string>
+    <string name="task_due_clear">Clear date</string>
+    <string name="task_kind_chip">Task</string>
     <string name="task_new_title">New task</string>
     <string name="task_edit_title">Edit task</string>
 
@@ -79,7 +83,7 @@
 
     <!-- Calendar -->
     <string name="calendar_today">Today</string>
-    <string name="calendar_empty_title">No events</string>
+    <string name="calendar_empty_title">No events or tasks</string>
     <string name="calendar_empty_hint">Pick a day and add something</string>
     <string name="event_new_title">New event</string>
     <string name="event_edit_title">Edit event</string>

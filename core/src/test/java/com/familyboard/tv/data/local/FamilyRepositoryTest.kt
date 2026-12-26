@@ -6,6 +6,7 @@ import com.familyboard.tv.data.TmdbResult
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -105,6 +106,36 @@ class FamilyRepositoryTest {
         repository.sync()
         assertTrue(notion.tasks.isEmpty())
         assertTrue(repository.tasks().first().isEmpty())
+    }
+
+    @Test
+    fun `task due date round trip`() = run {
+        repository.addTask("lavar el coche", "Papa", dueDate = "2026-12-28")
+        val id = repository.tasks().first().single().id
+        assertEquals("2026-12-28", notion.tasks[id]?.dueDate)
+        repository.updateTask(id, "lavar el coche", "Papa", dueDate = "2026-12-30")
+        assertEquals("2026-12-30", repository.tasks().first().single().dueDate)
+        assertEquals("2026-12-30", notion.tasks[id]?.dueDate)
+        repository.updateTask(id, "lavar el coche", "Papa", dueDate = "")
+        assertNull(repository.tasks().first().single().dueDate)
+        assertNull(notion.tasks[id]?.dueDate)
+    }
+
+    @Test
+    fun `migration v1 to v2 adds the dueDate column`() {
+        val helper = db.openHelper.writableDatabase
+        helper.execSQL("DROP TABLE TaskEntity")
+        helper.execSQL(
+            "CREATE TABLE TaskEntity (id TEXT NOT NULL PRIMARY KEY, text TEXT NOT NULL, assignee TEXT, " +
+                "completed INTEGER NOT NULL, completedAt INTEGER, dirty INTEGER NOT NULL, deleted INTEGER NOT NULL)"
+        )
+        helper.execSQL("INSERT INTO TaskEntity VALUES ('n0', 'tarea', 'Papa', 0, NULL, 0, 0)")
+        FamilyDatabase.MIGRATION_1_2.migrate(helper)
+        helper.execSQL("INSERT INTO TaskEntity VALUES ('n1', 'otra', NULL, 0, NULL, 0, 0, NULL)")
+        val cursor = helper.query("SELECT dueDate FROM TaskEntity WHERE id = 'n1'")
+        assertTrue(cursor.moveToFirst())
+        assertNull(cursor.getString(0))
+        cursor.close()
     }
 
     @Test

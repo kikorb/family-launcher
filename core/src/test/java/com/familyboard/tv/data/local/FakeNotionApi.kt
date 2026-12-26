@@ -53,16 +53,16 @@ class FakeNotionApi : NotionApi {
         )
     }
 
-    override suspend fun createTask(text: String, who: String?, token: String): String? {
+    override suspend fun createTask(text: String, who: String?, dueDate: String?, token: String): String? {
         if (!online) return null
         val id = "n${counter++}"
-        tasks[id] = FamilyTask(id, text, who.orEmpty(), completed = false, completedAt = null)
+        tasks[id] = FamilyTask(id, text, who.orEmpty(), completed = false, completedAt = null, dueDate = dueDate)
         return id
     }
 
-    override suspend fun updateTask(pageId: String, text: String, who: String?, token: String): Boolean {
+    override suspend fun updateTask(pageId: String, text: String, who: String?, dueDate: String?, token: String): Boolean {
         if (!online) return false
-        tasks[pageId]?.let { tasks[pageId] = it.copy(text = text, assignee = who.orEmpty()) }
+        tasks[pageId]?.let { tasks[pageId] = it.copy(text = text, assignee = who.orEmpty(), dueDate = dueDate) }
         return online
     }
 

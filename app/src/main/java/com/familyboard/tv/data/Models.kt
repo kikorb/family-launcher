@@ -104,7 +104,8 @@ data class EntryForm(
     val initialOption: String = "",
     val dateStr: String? = null,
     val initialRepeat: Boolean = false,
-    val initialTime: String? = null
+    val initialTime: String? = null,
+    val initialDueDate: String? = null
 )
 
 object WallpaperCatalog {
