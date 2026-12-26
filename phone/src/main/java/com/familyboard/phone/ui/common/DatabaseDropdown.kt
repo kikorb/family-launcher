@@ -48,6 +48,13 @@ fun DatabaseDropdown(
                 .menuAnchor()
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(placeholder) },
+                onClick = {
+                    expanded = false
+                    onSelect("")
+                }
+            )
             databases.forEach { database ->
                 DropdownMenuItem(
                     text = { Text(database.name) },
