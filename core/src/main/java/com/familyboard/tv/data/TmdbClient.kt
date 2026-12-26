@@ -1,7 +1,7 @@
 package com.familyboard.tv.data
 
 import android.util.Log
-import com.familyboard.tv.BuildConfig
+import com.familyboard.tv.core.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
