@@ -1,0 +1,68 @@
+<resources>
+    <string name="app_name">Family Board</string>
+
+    <!-- Navigation -->
+    <string name="nav_tasks">Tasks</string>
+    <string name="nav_groceries">Shopping</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_watch">Watch</string>
+
+    <!-- Sync -->
+    <string name="sync_action">Sync</string>
+    <string name="sync_syncing">Syncing…</string>
+    <string name="sync_synced">Synced</string>
+    <string name="sync_error">Couldn\'t sync</string>
+    <string name="sync_retry">Retry</string>
+
+    <!-- Common -->
+    <string name="action_add">Add</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="common_ok">OK</string>
+
+    <!-- Tasks -->
+    <string name="tasks_empty_title">Nothing pending</string>
+    <string name="tasks_empty_hint">Add the first family task</string>
+    <string name="task_field_text">Task</string>
+    <string name="task_field_assignee">Who</string>
+    <string name="task_new_title">New task</string>
+    <string name="task_edit_title">Edit task</string>
+
+    <!-- Groceries -->
+    <string name="groceries_empty_title">The list is empty</string>
+    <string name="groceries_empty_hint">Add what\'s needed at home</string>
+    <string name="grocery_field_text">Item</string>
+    <string name="grocery_field_category">Type</string>
+    <string name="grocery_new_title">New item</string>
+    <string name="grocery_edit_title">Edit item</string>
+
+    <!-- Calendar -->
+    <string name="calendar_today">Today</string>
+    <string name="calendar_empty_title">No events</string>
+    <string name="calendar_empty_hint">Pick a day and add something</string>
+    <string name="event_new_title">New event</string>
+    <string name="event_edit_title">Edit event</string>
+    <string name="event_field_title">Title</string>
+    <string name="event_field_type">Type</string>
+    <string name="event_field_time">Time</string>
+    <string name="event_time_none">No time</string>
+    <string name="event_time_clear">Clear time</string>
+    <string name="event_repeat_yearly">Repeat yearly</string>
+    <string name="event_repeats_badge">Repeats yearly</string>
+    <string name="event_all_day">All day</string>
+    <string name="cd_previous_month">Previous month</string>
+    <string name="cd_next_month">Next month</string>
+    <string name="cd_delete_event">Delete event</string>
+
+    <!-- Watch -->
+    <string name="watch_movies">Movies</string>
+    <string name="watch_shows">Shows</string>
+    <string name="watch_empty_title">Nothing to watch</string>
+    <string name="watch_empty_hint">Add a movie or a show</string>
+    <string name="watch_new_title">New to watch</string>
+    <string name="watch_edit_title">Edit</string>
+    <string name="watch_field_title">Title</string>
+    <string name="watch_field_year">Year</string>
+    <string name="watch_field_who">Who</string>
+</resources>

@@ -47,14 +47,21 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
-      - name: Assemble release APK
-        run: ./gradlew :app:assembleRelease
+      - name: Assemble release APKs
+        run: ./gradlew :app:assembleRelease :phone:assembleRelease
 
-      - name: Upload release APK
+      - name: Upload TV release APK
         uses: actions/upload-artifact@v4
         with:
           name: family-board-tv-release
           path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Upload phone release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-board-phone-release
+          path: phone/build/outputs/apk/release/phone-release.apk
           if-no-files-found: error
 
       - name: Upload test results

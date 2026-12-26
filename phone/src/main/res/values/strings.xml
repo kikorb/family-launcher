@@ -1,0 +1,68 @@
+<resources>
+    <string name="app_name">Family Board</string>
+
+    <!-- Navigation -->
+    <string name="nav_tasks">Tareas</string>
+    <string name="nav_groceries">Compra</string>
+    <string name="nav_calendar">Calendario</string>
+    <string name="nav_watch">Ver</string>
+
+    <!-- Sync -->
+    <string name="sync_action">Sincronizar</string>
+    <string name="sync_syncing">Sincronizando…</string>
+    <string name="sync_synced">Sincronizado</string>
+    <string name="sync_error">No se pudo sincronizar</string>
+    <string name="sync_retry">Reintentar</string>
+
+    <!-- Common -->
+    <string name="action_add">Añadir</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="common_ok">OK</string>
+
+    <!-- Tasks -->
+    <string name="tasks_empty_title">Nada pendiente</string>
+    <string name="tasks_empty_hint">Añade la primera tarea de la familia</string>
+    <string name="task_field_text">Tarea</string>
+    <string name="task_field_assignee">Quién</string>
+    <string name="task_new_title">Nueva tarea</string>
+    <string name="task_edit_title">Editar tarea</string>
+
+    <!-- Groceries -->
+    <string name="groceries_empty_title">La lista está vacía</string>
+    <string name="groceries_empty_hint">Añade lo que hace falta en casa</string>
+    <string name="grocery_field_text">Artículo</string>
+    <string name="grocery_field_category">Tipo</string>
+    <string name="grocery_new_title">Nuevo artículo</string>
+    <string name="grocery_edit_title">Editar artículo</string>
+
+    <!-- Calendar -->
+    <string name="calendar_today">Hoy</string>
+    <string name="calendar_empty_title">Sin eventos</string>
+    <string name="calendar_empty_hint">Elige un día y añade algo</string>
+    <string name="event_new_title">Nuevo evento</string>
+    <string name="event_edit_title">Editar evento</string>
+    <string name="event_field_title">Título</string>
+    <string name="event_field_type">Tipo</string>
+    <string name="event_field_time">Hora</string>
+    <string name="event_time_none">Sin hora</string>
+    <string name="event_time_clear">Quitar hora</string>
+    <string name="event_repeat_yearly">Repetir cada año</string>
+    <string name="event_repeats_badge">Repite cada año</string>
+    <string name="event_all_day">Todo el día</string>
+    <string name="cd_previous_month">Mes anterior</string>
+    <string name="cd_next_month">Mes siguiente</string>
+    <string name="cd_delete_event">Eliminar evento</string>
+
+    <!-- Watch -->
+    <string name="watch_movies">Películas</string>
+    <string name="watch_shows">Series</string>
+    <string name="watch_empty_title">Nada por ver</string>
+    <string name="watch_empty_hint">Añade una película o una serie</string>
+    <string name="watch_new_title">Nuevo para ver</string>
+    <string name="watch_edit_title">Editar</string>
+    <string name="watch_field_title">Título</string>
+    <string name="watch_field_year">Año</string>
+    <string name="watch_field_who">Quién</string>
+</resources>
