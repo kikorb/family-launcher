@@ -1,6 +1,7 @@
 package com.familyboard.phone
 
 import com.familyboard.tv.data.CalendarEvent
+import com.familyboard.tv.data.DatabaseKind
 import com.familyboard.tv.data.FamilyData
 import com.familyboard.tv.data.FamilyTask
 import com.familyboard.tv.data.GroceryItem
@@ -14,6 +15,8 @@ import com.familyboard.tv.data.local.WatchEntity
 class FakeNotionApi : NotionApi {
     var online = true
     var databases: List<NotionDatabase> = emptyList()
+    var pages: List<NotionDatabase> = emptyList()
+    val createdDatabases = mutableListOf<Triple<String, String, DatabaseKind?>>()
     var options = NotionOptions()
     val tasks = mutableMapOf<String, FamilyTask>()
     val groceries = mutableMapOf<String, GroceryItem>()
@@ -26,6 +29,18 @@ class FakeNotionApi : NotionApi {
     override suspend fun searchDatabases(token: String): List<NotionDatabase> {
         if (!online) throw IllegalStateException("offline")
         return databases
+    }
+
+    override suspend fun searchPages(token: String): List<NotionDatabase> {
+        if (!online) throw IllegalStateException("offline")
+        return pages
+    }
+
+    override suspend fun createDatabase(parentPageId: String, name: String, kind: DatabaseKind?, token: String): String {
+        if (!online) throw IllegalStateException("offline")
+        val id = "new-db-${counter++}"
+        createdDatabases.add(Triple(parentPageId, name, kind))
+        return id
     }
 
     override suspend fun fetchAllFamilyData(token: String): FamilyData {

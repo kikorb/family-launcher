@@ -3,6 +3,8 @@ package com.familyboard.phone.ui.onboarding
 import androidx.test.core.app.ApplicationProvider
 import com.familyboard.phone.SyncStatus
 import com.familyboard.phone.TestFamilyBoardApp
+import com.familyboard.phone.ui.common.labelRes
+import com.familyboard.tv.data.DatabaseKind
 import com.familyboard.tv.data.NotionDatabase
 import com.familyboard.tv.data.NotionDbIds
 import kotlinx.coroutines.CoroutineScope
@@ -138,5 +140,108 @@ class OnboardingViewModelTest {
         DatabaseKind.entries.forEach { viewModel.select(it, "") }
         viewModel.finish()
         assertTrue(app.configured.value)
+    }
+
+    @Test
+    fun `connecting also discovers the pages`() {
+        app.fake.databases = familyDatabases
+        app.fake.pages = listOf(NotionDatabase("page-1", "Familia"), NotionDatabase("page-2", "Casa"))
+        val viewModel = OnboardingViewModel(app, scope = vmScope)
+        viewModel.setToken("ntn_family")
+        viewModel.connect()
+        assertEquals(
+            listOf(NotionDatabase("page-1", "Familia"), NotionDatabase("page-2", "Casa")),
+            viewModel.state.value.pages
+        )
+    }
+
+    @Test
+    fun `unmapped kinds with a page get created under the page and mapped`() {
+        app.fake.databases = listOf(NotionDatabase("db-cal", "Calendario"))
+        app.fake.pages = listOf(NotionDatabase("page-1", "Familia"))
+        val viewModel = OnboardingViewModel(app, scope = vmScope)
+        viewModel.setToken("ntn_family")
+        viewModel.connect()
+        viewModel.selectPage("page-1")
+        viewModel.finish()
+        val created = app.fake.createdDatabases
+        assertEquals(4, created.size)
+        assertTrue(created.all { it.first == "page-1" })
+        assertEquals(
+            setOf(DatabaseKind.TODOS, DatabaseKind.SHOPPING, DatabaseKind.MOVIES, DatabaseKind.SHOWS),
+            created.map { it.third }.toSet()
+        )
+        assertEquals(
+            DatabaseKind.entries.filter { it != DatabaseKind.CALENDAR }.map { app.getString(it.labelRes()) }.toSet(),
+            created.map { it.second }.toSet()
+        )
+        val ids = NotionDbIds.fromPrefs(app.prefs, fallback = null)
+        assertEquals("db-cal", ids.calendar)
+        assertTrue(ids.todos.startsWith("new-db-"))
+        assertTrue(ids.shopping.startsWith("new-db-"))
+        assertTrue(ids.movies.startsWith("new-db-"))
+        assertTrue(ids.shows.startsWith("new-db-"))
+        assertTrue(app.configured.value)
+        val state = viewModel.state.value
+        assertFalse(state.creating)
+        assertEquals(5, state.databases.size)
+    }
+
+    @Test
+    fun `unmapped kinds without a page are skipped`() {
+        app.fake.databases = emptyList()
+        app.fake.pages = listOf(NotionDatabase("page-1", "Familia"))
+        val viewModel = OnboardingViewModel(app, scope = vmScope)
+        viewModel.setToken("ntn_family")
+        viewModel.connect()
+        viewModel.finish()
+        assertTrue(app.fake.createdDatabases.isEmpty())
+        assertEquals(NotionDbIds.EMPTY, NotionDbIds.fromPrefs(app.prefs, fallback = null))
+        assertTrue(app.configured.value)
+        assertFalse(viewModel.state.value.creating)
+    }
+
+    @Test
+    fun `a creation failure flags the error and stays retryable on the mapping step`() {
+        app.fake.databases = emptyList()
+        app.fake.pages = listOf(NotionDatabase("page-1", "Familia"))
+        val viewModel = OnboardingViewModel(app, scope = vmScope)
+        viewModel.setToken("ntn_family")
+        viewModel.connect()
+        viewModel.selectPage("page-1")
+        app.fake.online = false
+        viewModel.finish()
+        assertTrue(viewModel.state.value.createFailed)
+        assertEquals(OnboardingStep.MAPPING, viewModel.state.value.step)
+        assertFalse(viewModel.state.value.creating)
+        assertTrue(app.fake.createdDatabases.isEmpty())
+        app.fake.online = true
+        viewModel.finish()
+        assertEquals(5, app.fake.createdDatabases.size)
+        assertFalse(viewModel.state.value.createFailed)
+        assertTrue(app.configured.value)
+    }
+
+    @Test
+    fun `mapped kinds are untouched when creating the missing ones`() {
+        app.fake.databases = listOf(
+            NotionDatabase("db-todo", "TODO"),
+            NotionDatabase("db-shows", "Series")
+        )
+        app.fake.pages = listOf(NotionDatabase("page-1", "Familia"))
+        val viewModel = OnboardingViewModel(app, scope = vmScope)
+        viewModel.setToken("ntn_family")
+        viewModel.connect()
+        viewModel.selectPage("page-1")
+        viewModel.finish()
+        val created = app.fake.createdDatabases
+        assertEquals(3, created.size)
+        assertEquals(
+            setOf(DatabaseKind.CALENDAR, DatabaseKind.SHOPPING, DatabaseKind.MOVIES),
+            created.map { it.third }.toSet()
+        )
+        val ids = NotionDbIds.fromPrefs(app.prefs, fallback = null)
+        assertEquals("db-todo", ids.todos)
+        assertEquals("db-shows", ids.shows)
     }
 }
