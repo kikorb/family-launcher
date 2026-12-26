@@ -17,8 +17,8 @@ android {
         targetSdk = 34
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         resourceConfigurations += listOf("es", "en")
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
 
         buildConfigField("String", "PERSONAL_NOTION_TOKEN", "\"${secret("PERSONAL_NOTION")}\"")
         buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY")}\"")
