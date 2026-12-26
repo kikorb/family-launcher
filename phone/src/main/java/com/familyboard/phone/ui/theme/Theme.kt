@@ -11,11 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import android.os.Build
 
-object PhoneBrand {
-    val Slate = Color(0xFF0F172A)
-    val Sky = Color(0xFF38BDF8)
-}
-
 private val LightColors = lightColorScheme(
     primary = Color(0xFF0369A1),
     onPrimary = Color(0xFFFFFFFF),
