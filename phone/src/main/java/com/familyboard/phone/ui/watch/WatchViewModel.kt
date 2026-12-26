@@ -100,7 +100,9 @@ class WatchViewModel @JvmOverloads constructor(
     }
 
     fun add(title: String, year: Int?, who: String, show: Boolean, selected: TmdbResult? = null) = mutate {
-        app.repository.addWatch(selected?.copy(isShow = show) ?: manualResult(title, year, show), show, who.trim())
+        val result = selected?.copy(title = title.trim(), year = year, isShow = show)
+            ?: manualResult(title, year, show)
+        app.repository.addWatch(result, show, who.trim())
     }
 
     fun update(
@@ -113,7 +115,7 @@ class WatchViewModel @JvmOverloads constructor(
         existing: WatchItem? = null
     ) = mutate {
         val result = when {
-            selected != null -> selected.copy(isShow = show)
+            selected != null -> selected.copy(title = title.trim(), year = year, isShow = show)
             existing != null -> TmdbResult(
                 id = existing.tmdbId ?: 0L,
                 title = title.trim(),

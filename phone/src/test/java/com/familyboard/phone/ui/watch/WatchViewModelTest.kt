@@ -114,6 +114,29 @@ class WatchViewModelTest {
     }
 
     @Test
+    fun `edited fields win over the selected result`() = runBlocking {
+        val viewModel = WatchViewModel(app, scope = vmScope, searchFn = { _, _ -> emptyList() })
+        viewModel.add("Toy Story", 2010, "Papa", show = false, selected = tmdbResult())
+        viewModel.state.first { state ->
+            val row = state.items.singleOrNull()
+            !state.loading && row != null && !row.id.startsWith("local_")
+        }
+        val item = viewModel.state.value.items.single()
+        assertEquals(2010, item.year)
+        assertEquals("Toy Story", item.title)
+        assertEquals(1L, item.tmdbId)
+        assertEquals(8.3, item.rating)
+
+        viewModel.update(item.id, "Toy Story 2", 1999, "Papa", show = false, selected = tmdbResult(), existing = item)
+        viewModel.state.first { it.items.single().title == "Toy Story 2" }
+        val edited = viewModel.state.value.items.single()
+        assertEquals("Toy Story 2", edited.title)
+        assertEquals(1999, edited.year)
+        assertEquals("https://image.tmdb.org/t/p/w342/abc123.jpg", edited.posterUrl)
+        assertEquals(1L, edited.tmdbId)
+    }
+
+    @Test
     fun `editing without a selection preserves poster, rating and tmdbId`() = runBlocking {
         val viewModel = WatchViewModel(app, scope = vmScope, searchFn = { _, _ -> emptyList() })
         viewModel.add("Toy Story", 1995, "Papa", show = false, selected = tmdbResult())
