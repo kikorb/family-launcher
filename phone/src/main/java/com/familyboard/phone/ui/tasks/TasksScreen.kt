@@ -54,7 +54,7 @@ import com.familyboard.tv.data.FamilyTask
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TasksScreen(sync: SyncViewModel, modifier: Modifier = Modifier) {
+fun TasksScreen(sync: SyncViewModel, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val viewModel: TasksViewModel = viewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val options by viewModel.options.collectAsStateWithLifecycle()
@@ -64,7 +64,7 @@ fun TasksScreen(sync: SyncViewModel, modifier: Modifier = Modifier) {
 
     Scaffold(
         modifier = modifier,
-        topBar = { SectionTopBar(stringResource(R.string.nav_tasks), sync) },
+        topBar = { SectionTopBar(stringResource(R.string.nav_tasks), sync, onOpenSettings) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { draft = TaskDraft(null, "", "") },

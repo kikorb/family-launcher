@@ -23,5 +23,6 @@ class TestFamilyBoardApp : FamilyBoardApp() {
 
     override fun syncScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
-    override fun notionToken(): String = "tok"
+    override fun notionToken(): String =
+        prefs.getString("notion_token", null)?.trim()?.takeIf { it.isNotEmpty() } ?: "tok"
 }

@@ -54,7 +54,7 @@ import com.familyboard.tv.data.GroceryItem
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroceriesScreen(sync: SyncViewModel, modifier: Modifier = Modifier) {
+fun GroceriesScreen(sync: SyncViewModel, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val viewModel: GroceriesViewModel = viewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val options by viewModel.options.collectAsStateWithLifecycle()
@@ -64,7 +64,7 @@ fun GroceriesScreen(sync: SyncViewModel, modifier: Modifier = Modifier) {
 
     Scaffold(
         modifier = modifier,
-        topBar = { SectionTopBar(stringResource(R.string.nav_groceries), sync) },
+        topBar = { SectionTopBar(stringResource(R.string.nav_groceries), sync, onOpenSettings) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { draft = GroceryDraft(null, "", "") },

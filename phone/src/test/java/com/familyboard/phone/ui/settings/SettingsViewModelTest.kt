@@ -1,0 +1,134 @@
+package com.familyboard.phone.ui.settings
+
+import androidx.test.core.app.ApplicationProvider
+import com.familyboard.phone.SyncStatus
+import com.familyboard.phone.TestFamilyBoardApp
+import com.familyboard.phone.ui.theme.ThemeMode
+import com.familyboard.tv.data.CalendarEvent
+import com.familyboard.tv.data.FamilyTask
+import com.familyboard.tv.data.GroceryItem
+import com.familyboard.tv.data.NotionDbIds
+import com.familyboard.tv.data.local.WatchEntity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = TestFamilyBoardApp::class)
+class SettingsViewModelTest {
+
+    private lateinit var app: TestFamilyBoardApp
+    private lateinit var vmScope: CoroutineScope
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    }
+
+    @After
+    fun tearDown() {
+        vmScope.cancel()
+    }
+
+    @Test
+    fun `theme mode starts on system and a change persists and repaints`() {
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        assertEquals(ThemeMode.SYSTEM, viewModel.themeMode.value)
+        viewModel.setThemeMode(ThemeMode.DARK)
+        assertEquals(ThemeMode.DARK, viewModel.themeMode.value)
+        assertEquals("DARK", app.prefs.getString("theme_mode", null))
+    }
+
+    @Test
+    fun `fields prefill from saved token and database ids`() {
+        app.prefs.edit()
+            .putString("notion_token", "ntn_saved")
+            .putString("db_movies", "db-movies-saved")
+            .apply()
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        assertEquals("ntn_saved", viewModel.state.value.token)
+        assertEquals("db-movies-saved", viewModel.state.value.dbIds.movies)
+    }
+
+    @Test
+    fun `saving the token writes the preference and syncs`() = runBlocking {
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        viewModel.setToken("  ntn_family  ")
+        viewModel.saveToken()
+        assertEquals("ntn_family", app.prefs.getString("notion_token", null))
+        app.sync.status.first { it is SyncStatus.Synced || it is SyncStatus.Error }
+        assertEquals(SyncStatus.Synced, app.sync.status.value)
+    }
+
+    @Test
+    fun `saving database ids writes the preferences`() {
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        viewModel.updateDbIds { it.copy(calendar = "db-cal", todos = "db-todos") }
+        viewModel.saveDbIds()
+        assertEquals("db-cal", app.prefs.getString("db_calendar", null))
+        assertEquals("db-todos", app.prefs.getString("db_todos", null))
+        assertEquals(
+            NotionDbIds.DEFAULT.copy(calendar = "db-cal", todos = "db-todos"),
+            NotionDbIds.fromPrefs(app.prefs)
+        )
+    }
+
+    @Test
+    fun `restore defaults refills the default database ids`() {
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        viewModel.updateDbIds { it.copy(movies = "otra-cosa") }
+        viewModel.restoreDefaultDbIds()
+        assertEquals(NotionDbIds.DEFAULT, viewModel.state.value.dbIds)
+    }
+
+    @Test
+    fun `test connection success reports the synced counts`() = runBlocking {
+        app.fake.tasks["t1"] = FamilyTask("t1", "lavar el coche", "Papa", completed = false)
+        app.fake.groceries["g1"] = GroceryItem("g1", "pan", "", completed = false)
+        app.fake.events["e1"] = CalendarEvent("e1", "Cumpleaños", "2026-12-26", 26, "")
+        app.fake.watches["m1"] = WatchEntity(
+            id = "m1",
+            isShow = false,
+            title = "Alien",
+            year = 1979,
+            posterUrl = "",
+            rating = null,
+            overview = "",
+            who = "",
+            watched = false,
+            watchedAt = null,
+            tmdbId = null,
+            createdAt = 0L,
+            dirty = false,
+            deleted = false
+        )
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        viewModel.testConnection()
+        viewModel.state.first { it.testOutcome != null }
+        val outcome = viewModel.state.value.testOutcome
+        assertTrue(outcome is TestOutcome.Success)
+        val message = (outcome as TestOutcome.Success).message
+        assertTrue(message.contains("1"))
+    }
+
+    @Test
+    fun `test connection failure reports an error`() = runBlocking {
+        app.fake.online = false
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        viewModel.testConnection()
+        viewModel.state.first { it.testOutcome != null }
+        assertTrue(viewModel.state.value.testOutcome is TestOutcome.Error)
+    }
+}

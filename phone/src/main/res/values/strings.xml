@@ -21,6 +21,30 @@
     <string name="action_delete">Eliminar</string>
     <string name="common_ok">OK</string>
 
+    <!-- Settings -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_back">Volver</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_system">Sistema</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Oscuro</string>
+    <string name="settings_token">Token de Notion</string>
+    <string name="settings_token_field">Token</string>
+    <string name="settings_token_help">Pega el token de la integración de Notion de tu familia</string>
+    <string name="settings_token_reveal">Mostrar token</string>
+    <string name="settings_token_hide">Ocultar token</string>
+    <string name="settings_databases">Bases de Notion</string>
+    <string name="settings_databases_help">Id de cada base de tu espacio de trabajo de Notion</string>
+    <string name="settings_db_calendar">Calendario</string>
+    <string name="settings_db_todos">TODO</string>
+    <string name="settings_db_shopping">Compra</string>
+    <string name="settings_db_movies">Películas</string>
+    <string name="settings_db_shows">Series</string>
+    <string name="settings_restore_defaults">Restaurar por defecto</string>
+    <string name="settings_connection">Conexión</string>
+    <string name="settings_test_connection">Probar conexión</string>
+    <string name="settings_connected_summary">Conectado: %1$d tareas, %2$d compras, %3$d eventos, %4$d películas, %5$d series</string>
+
     <!-- Tasks -->
     <string name="tasks_empty_title">Nada pendiente</string>
     <string name="tasks_empty_hint">Añade la primera tarea de la familia</string>

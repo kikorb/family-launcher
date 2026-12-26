@@ -62,7 +62,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WatchScreen(sync: SyncViewModel, modifier: Modifier = Modifier) {
+fun WatchScreen(sync: SyncViewModel, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val viewModel: WatchViewModel = viewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val options by viewModel.options.collectAsStateWithLifecycle()
@@ -72,7 +72,7 @@ fun WatchScreen(sync: SyncViewModel, modifier: Modifier = Modifier) {
 
     Scaffold(
         modifier = modifier,
-        topBar = { SectionTopBar(stringResource(R.string.nav_watch), sync) },
+        topBar = { SectionTopBar(stringResource(R.string.nav_watch), sync, onOpenSettings) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { draft = WatchDraft(null, "", "", null) },

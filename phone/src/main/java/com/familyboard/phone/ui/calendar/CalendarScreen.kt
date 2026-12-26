@@ -85,7 +85,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CalendarScreen(sync: SyncViewModel, modifier: Modifier = Modifier) {
+fun CalendarScreen(sync: SyncViewModel, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val viewModel: CalendarViewModel = viewModel()
     val events by viewModel.events.collectAsStateWithLifecycle()
     val month by viewModel.month.collectAsStateWithLifecycle()
@@ -98,7 +98,7 @@ fun CalendarScreen(sync: SyncViewModel, modifier: Modifier = Modifier) {
 
     Scaffold(
         modifier = modifier,
-        topBar = { SectionTopBar(stringResource(R.string.nav_calendar), sync) },
+        topBar = { SectionTopBar(stringResource(R.string.nav_calendar), sync, onOpenSettings) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { draft = EventDraft(null, selected, null, "", "", false) },

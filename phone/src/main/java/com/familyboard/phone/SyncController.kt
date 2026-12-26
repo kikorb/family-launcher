@@ -1,6 +1,7 @@
 package com.familyboard.phone
 
 import android.content.Context
+import com.familyboard.tv.data.FamilyData
 import com.familyboard.tv.data.NotionOptions
 import com.familyboard.tv.data.local.FamilyRepository
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,11 @@ sealed class SyncStatus {
     data object Syncing : SyncStatus()
     data object Synced : SyncStatus()
     data class Error(val message: String) : SyncStatus()
+}
+
+sealed interface SyncOutcome {
+    data class Success(val data: FamilyData) : SyncOutcome
+    data class Failure(val message: String) : SyncOutcome
 }
 
 class SyncController(
@@ -38,21 +44,36 @@ class SyncController(
         if (tokenProvider().isBlank()) return
         if (job?.isActive == true) return
         _status.value = SyncStatus.Syncing
-        job = scope.launch {
-            runCatching { repository.sync() }
-                .onSuccess { data ->
-                    val fetched = data.todos != null && data.groceries != null && data.events != null &&
-                        data.options != null && data.movies != null && data.shows != null
+        job = scope.launch { trySync() }
+    }
+
+    suspend fun trySync(): SyncOutcome {
+        if (tokenProvider().isBlank()) return failure()
+        _status.value = SyncStatus.Syncing
+        return runCatching { repository.sync() }
+            .fold(
+                onSuccess = { data ->
                     data.options?.let { options ->
                         saveOptions(options)
                         _options.value = options
                     }
-                    _status.value =
-                        if (fetched) SyncStatus.Synced
-                        else SyncStatus.Error(context.getString(R.string.sync_error))
-                }
-                .onFailure { _status.value = SyncStatus.Error(context.getString(R.string.sync_error)) }
-        }
+                    val fetched = data.todos != null && data.groceries != null && data.events != null &&
+                        data.options != null && data.movies != null && data.shows != null
+                    if (fetched) {
+                        _status.value = SyncStatus.Synced
+                        SyncOutcome.Success(data)
+                    } else {
+                        failure()
+                    }
+                },
+                onFailure = { failure() }
+            )
+    }
+
+    private fun failure(): SyncOutcome.Failure {
+        val message = context.getString(R.string.sync_error)
+        _status.value = SyncStatus.Error(message)
+        return SyncOutcome.Failure(message)
     }
 
     private fun loadOptions(): NotionOptions = NotionOptions(

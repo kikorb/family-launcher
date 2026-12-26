@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -55,11 +56,16 @@ import com.familyboard.phone.SyncViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SectionTopBar(title: String, sync: SyncViewModel) {
+fun SectionTopBar(title: String, sync: SyncViewModel, onOpenSettings: () -> Unit) {
     val status by sync.status.collectAsStateWithLifecycle()
     TopAppBar(
         title = { Text(title) },
-        actions = { SyncStatusIndicator(status = status, onRetry = sync::refresh) }
+        actions = {
+            SyncStatusIndicator(status = status, onRetry = sync::refresh)
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings_title))
+            }
+        }
     )
 }
 
