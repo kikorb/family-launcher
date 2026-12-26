@@ -41,7 +41,7 @@ class TasksViewModelTest {
     fun `add writes through the repository and the state flow reflects it`() = runBlocking {
         val viewModel = TasksViewModel(app, scope = vmScope)
         viewModel.add("lavar el coche", "Papa")
-        viewModel.state.first { !it.loading && it.tasks.isNotEmpty() }
+        viewModel.state.first { state -> synced(state.tasks) }
         val task = viewModel.state.value.tasks.single()
         assertEquals("lavar el coche", task.text)
         assertEquals("Papa", task.assignee)

@@ -40,7 +40,10 @@ class GroceriesViewModelTest {
     fun `add writes through the repository and the state flow reflects it`() = runBlocking {
         val viewModel = GroceriesViewModel(app, scope = vmScope)
         viewModel.add("leche", "Lacteos")
-        viewModel.state.first { !it.loading && it.groceries.isNotEmpty() }
+        viewModel.state.first { state ->
+            val item = state.groceries.singleOrNull()
+            !state.loading && item != null && !item.id.startsWith("local_")
+        }
         val grocery = viewModel.state.value.groceries.single()
         assertEquals("leche", grocery.text)
         assertEquals("Lacteos", grocery.category)
