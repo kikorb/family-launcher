@@ -13,6 +13,8 @@ Every list screen uses the same pattern: **✎ Editar** turns edit mode on (OK o
 
 Spanish UI. Voice input uses the TV's built-in Google speech recognition (es-ES).
 
+There is also a **phone companion app** (`:phone`) for adding to the same lists from anywhere; see [Phone app](#phone-app) below.
+
 ## Notion setup
 
 Create a Notion integration, share three databases with it, and export its token before building. **The token is never stored in this repo.**
@@ -44,14 +46,28 @@ The release build is signed with your local `~/.android/debug.keystore`, which i
 
 The shared data layer (Room, Notion sync, domain models) lives in the `:core` library module; `:app` keeps the TV UI and the TMDB/Watchmode/Wallpaper/Weather clients.
 
+## Phone app
+
+`:phone` is a Material 3 companion app (package `com.familyboard.phone`, label **Family Board**) for adding to the family's lists from anywhere. It shows the same four lists as the TV, Tareas, Compra, Calendario and Ver, in a bottom navigation bar, and the Calendario tab is a month grid where you pick a day and add or edit events. It is offline-first on the shared `:core` Room database, so every change is written locally and pushed to Notion on the next sync. It is a capture device you use on the go, not the home screen.
+
+Build the debug APK and install it on a phone or emulator:
+
+```bash
+export PERSONAL_NOTION=ntn_your_integration_token
+./gradlew :phone:assembleDebug
+adb install -r phone/build/outputs/apk/debug/phone-debug.apk
+```
+
+The phone release build (`:phone:assembleRelease`) is R8-minified and resource-shrunk, signed with the same local debug keystore, and only needs `PERSONAL_NOTION` (no TMDB/Watchmode keys). TMDB poster search is a planned follow-up; the Ver list is filled in manually for now.
+
 ## Continuous integration and releases
 
 GitHub Actions lives in `.github/workflows/`:
 
-- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and on pull requests: unit tests (`testDebugUnitTest`, across `:core` and `:app`) plus a release build (`:app:assembleRelease`). The signed APK is uploaded as the `family-board-tv-release` artifact and the test reports as `test-results`.
-- **Release** (`.github/workflows/release.yml`) runs when you push a `v*` tag. It runs the tests, builds the signed APK and the AAB (`:app:bundleRelease`), and publishes them to a GitHub Release with auto-generated notes.
+- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and on pull requests: unit tests (`testDebugUnitTest`, across `:core`, `:app` and `:phone`) plus the release builds (`:app:assembleRelease` and `:phone:assembleRelease`). The signed APKs are uploaded as the `family-board-tv-release` and `family-board-phone-release` artifacts and the test reports as `test-results`.
+- **Release** (`.github/workflows/release.yml`) runs when you push a `v*` tag. It runs the tests, builds both apps' signed APKs and AABs (`:app` and `:phone`, `assembleRelease` + `bundleRelease`), stages them renamed as `family-board-tv.{apk,aab}` and `family-board-phone.{apk,aab}`, and publishes the four assets to a GitHub Release with auto-generated notes.
 
-To cut a release, bump `versionCode` and `versionName` in `app/build.gradle.kts`, commit on `main`, then tag and push:
+To cut a release, bump `versionCode` and `versionName` in `app/build.gradle.kts` (and `phone/build.gradle.kts` if the phone app changed), commit on `main`, then tag and push:
 
 ```bash
 git tag v1.3.0 && git push origin v1.3.0

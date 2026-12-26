@@ -39,14 +39,24 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Tests, APK and AAB
-        run: ./gradlew testDebugUnitTest :app:assembleRelease :app:bundleRelease
+      - name: Tests, APKs and AABs
+        run: ./gradlew testDebugUnitTest :app:assembleRelease :app:bundleRelease :phone:assembleRelease :phone:bundleRelease
+
+      - name: Stage release assets
+        run: |
+          mkdir -p release-assets
+          cp app/build/outputs/apk/release/app-release.apk release-assets/family-board-tv.apk
+          cp app/build/outputs/bundle/release/app-release.aab release-assets/family-board-tv.aab
+          cp phone/build/outputs/apk/release/phone-release.apk release-assets/family-board-phone.apk
+          cp phone/build/outputs/bundle/release/phone-release.aab release-assets/family-board-phone.aab
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/bundle/release/app-release.aab
+            release-assets/family-board-tv.apk
+            release-assets/family-board-tv.aab
+            release-assets/family-board-phone.apk
+            release-assets/family-board-phone.aab
           generate_release_notes: true
           fail_on_unmatched_files: true
