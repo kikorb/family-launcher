@@ -1,5 +1,6 @@
 package com.familyboard.phone.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,6 +46,8 @@ fun FamilyBoardRoot() {
     val syncViewModel: SyncViewModel = viewModel()
     var selectedTab by rememberSaveable { mutableIntStateOf(TAB_TASKS) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = showSettings) { showSettings = false }
 
     Scaffold(
         bottomBar = {

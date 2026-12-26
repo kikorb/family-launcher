@@ -29,14 +29,13 @@ open class FamilyBoardApp : Application() {
     lateinit var sync: SyncController
         private set
 
-    private val _themeMode by lazy {
-        MutableStateFlow(ThemeMode.fromStored(prefs.getString(KEY_THEME_MODE, null)))
-    }
-    val themeMode: StateFlow<ThemeMode> by lazy { _themeMode }
+    private val _themeMode = MutableStateFlow(ThemeMode.SYSTEM)
+    val themeMode: StateFlow<ThemeMode> = _themeMode
 
     override fun onCreate() {
         super.onCreate()
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        _themeMode.value = ThemeMode.fromStored(prefs.getString(KEY_THEME_MODE, null))
         val client = createNotion()
         notion = client
         if (client is NotionClient) client.dbIds = NotionDbIds.fromPrefs(prefs)

@@ -15,8 +15,8 @@ android {
         minSdk = 28
         targetSdk = 34
         resourceConfigurations += listOf("es", "en")
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         buildConfigField("String", "PERSONAL_NOTION_TOKEN", "\"${secret("PERSONAL_NOTION")}\"")
     }
