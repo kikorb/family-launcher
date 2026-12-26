@@ -15,8 +15,8 @@ android {
         minSdk = 28
         targetSdk = 34
         resourceConfigurations += listOf("es", "en")
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         buildConfigField("String", "PERSONAL_NOTION_TOKEN", "\"${secret("PERSONAL_NOTION")}\"")
     }
@@ -77,6 +77,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("com.google.android.material:material:1.12.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
 
     implementation(project(":core"))
     implementation("androidx.room:room-runtime:2.6.1")

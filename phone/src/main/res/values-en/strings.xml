@@ -89,4 +89,9 @@
     <string name="watch_field_title">Title</string>
     <string name="watch_field_year">Year</string>
     <string name="watch_field_who">Who</string>
+    <string name="watch_poster_cd">Poster of %1$s</string>
+    <string name="watch_search_loading">Searching…</string>
+    <string name="watch_search_failed">Couldn\'t load results</string>
+    <string name="watch_search_empty">No results</string>
+    <string name="watch_selected">Selected</string>
 </resources>

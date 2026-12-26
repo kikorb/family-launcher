@@ -44,7 +44,7 @@ The build fails with a clear message if either variable is missing. Both secrets
 
 The release build is signed with the committed `keystore/debug.keystore`, so every build (your machine and CI) shares one signature and updates install over each other. Use the release build, not debug: a debuggable build runs several times slower on a Chromecast.
 
-The shared data layer (Room, Notion sync, domain models) lives in the `:core` library module; `:app` keeps the TV UI and the TMDB/Watchmode/Wallpaper/Weather clients.
+The shared data layer (Room, Notion sync, domain models, TMDB client) lives in the `:core` library module; `:app` keeps the TV UI and the Watchmode/Wallpaper/Weather clients. The phone app reuses the same `TmdbClient` from `:core` for poster search.
 
 ## Phone app
 
@@ -58,7 +58,7 @@ export PERSONAL_NOTION=ntn_your_integration_token
 adb install -r phone/build/outputs/apk/debug/phone-debug.apk
 ```
 
-The phone release build (`:phone:assembleRelease`) is R8-minified and resource-shrunk, signed with the same committed `keystore/debug.keystore`, and only needs `PERSONAL_NOTION` (no TMDB/Watchmode keys). TMDB poster search is a planned follow-up; the Ver list is filled in manually for now.
+The phone release build (`:phone:assembleRelease`) is R8-minified and resource-shrunk, signed with the same committed `keystore/debug.keystore`, and needs `PERSONAL_NOTION` and `TMDB_API_KEY` (both compiled into the APK via `BuildConfig`; no Watchmode key). In the Ver list, typing a title searches TMDB: pick a result to attach its poster, year and rating, or save manually for a placeholder poster.
 
 ## Continuous integration and releases
 
