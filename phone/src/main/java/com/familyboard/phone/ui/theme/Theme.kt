@@ -72,8 +72,12 @@ private val DarkColors = darkColorScheme(
 )
 
 @Composable
-fun FamilyBoardTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun FamilyBoardTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
+    val dark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
     val context = LocalContext.current
     val colorScheme = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dark -> dynamicDarkColorScheme(context)

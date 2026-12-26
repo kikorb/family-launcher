@@ -1,5 +1,6 @@
 package com.familyboard.phone.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -30,6 +32,7 @@ import com.familyboard.phone.R
 import com.familyboard.phone.SyncViewModel
 import com.familyboard.phone.ui.calendar.CalendarScreen
 import com.familyboard.phone.ui.groceries.GroceriesScreen
+import com.familyboard.phone.ui.settings.SettingsScreen
 import com.familyboard.phone.ui.tasks.TasksScreen
 import com.familyboard.phone.ui.watch.WatchScreen
 
@@ -42,34 +45,39 @@ private const val TAB_WATCH = 3
 fun FamilyBoardRoot() {
     val syncViewModel: SyncViewModel = viewModel()
     var selectedTab by rememberSaveable { mutableIntStateOf(TAB_TASKS) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = showSettings) { showSettings = false }
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == TAB_TASKS,
-                    onClick = { selectedTab = TAB_TASKS },
-                    icon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
-                    label = { Text(navLabel(R.string.nav_tasks)) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == TAB_GROCERIES,
-                    onClick = { selectedTab = TAB_GROCERIES },
-                    icon = { Icon(Icons.Rounded.ShoppingCart, contentDescription = null) },
-                    label = { Text(navLabel(R.string.nav_groceries)) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == TAB_CALENDAR,
-                    onClick = { selectedTab = TAB_CALENDAR },
-                    icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
-                    label = { Text(navLabel(R.string.nav_calendar)) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == TAB_WATCH,
-                    onClick = { selectedTab = TAB_WATCH },
-                    icon = { Icon(Icons.Rounded.Movie, contentDescription = null) },
-                    label = { Text(navLabel(R.string.nav_watch)) }
-                )
+            if (!showSettings) {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = selectedTab == TAB_TASKS,
+                        onClick = { selectedTab = TAB_TASKS },
+                        icon = { Icon(Icons.Rounded.Checklist, contentDescription = null) },
+                        label = { Text(navLabel(R.string.nav_tasks)) }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == TAB_GROCERIES,
+                        onClick = { selectedTab = TAB_GROCERIES },
+                        icon = { Icon(Icons.Rounded.ShoppingCart, contentDescription = null) },
+                        label = { Text(navLabel(R.string.nav_groceries)) }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == TAB_CALENDAR,
+                        onClick = { selectedTab = TAB_CALENDAR },
+                        icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
+                        label = { Text(navLabel(R.string.nav_calendar)) }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == TAB_WATCH,
+                        onClick = { selectedTab = TAB_WATCH },
+                        icon = { Icon(Icons.Rounded.Movie, contentDescription = null) },
+                        label = { Text(navLabel(R.string.nav_watch)) }
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -83,11 +91,15 @@ fun FamilyBoardRoot() {
                     bottom = innerPadding.calculateBottomPadding()
                 )
         ) {
-            when (selectedTab) {
-                TAB_GROCERIES -> GroceriesScreen(syncViewModel)
-                TAB_CALENDAR -> CalendarScreen(syncViewModel)
-                TAB_WATCH -> WatchScreen(syncViewModel)
-                else -> TasksScreen(syncViewModel)
+            if (showSettings) {
+                SettingsScreen(onBack = { showSettings = false })
+            } else {
+                when (selectedTab) {
+                    TAB_GROCERIES -> GroceriesScreen(syncViewModel, onOpenSettings = { showSettings = true })
+                    TAB_CALENDAR -> CalendarScreen(syncViewModel, onOpenSettings = { showSettings = true })
+                    TAB_WATCH -> WatchScreen(syncViewModel, onOpenSettings = { showSettings = true })
+                    else -> TasksScreen(syncViewModel, onOpenSettings = { showSettings = true })
+                }
             }
         }
     }

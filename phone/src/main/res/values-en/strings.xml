@@ -21,6 +21,30 @@
     <string name="action_delete">Delete</string>
     <string name="common_ok">OK</string>
 
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_token">Notion token</string>
+    <string name="settings_token_field">Token</string>
+    <string name="settings_token_help">Paste your family\'s Notion integration token</string>
+    <string name="settings_token_reveal">Show token</string>
+    <string name="settings_token_hide">Hide token</string>
+    <string name="settings_databases">Notion databases</string>
+    <string name="settings_databases_help">The id of each database in your Notion workspace</string>
+    <string name="settings_db_calendar">Calendar</string>
+    <string name="settings_db_todos">TODO</string>
+    <string name="settings_db_shopping">Shopping</string>
+    <string name="settings_db_movies">Movies</string>
+    <string name="settings_db_shows">Shows</string>
+    <string name="settings_restore_defaults">Restore defaults</string>
+    <string name="settings_connection">Connection</string>
+    <string name="settings_test_connection">Test connection</string>
+    <string name="settings_connected_summary">Connected: %1$d tasks, %2$d shopping items, %3$d events, %4$d movies, %5$d shows</string>
+
     <!-- Tasks -->
     <string name="tasks_empty_title">Nothing pending</string>
     <string name="tasks_empty_hint">Add the first family task</string>
