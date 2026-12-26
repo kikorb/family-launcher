@@ -5,12 +5,14 @@ import com.familyboard.tv.data.FamilyData
 import com.familyboard.tv.data.FamilyTask
 import com.familyboard.tv.data.GroceryItem
 import com.familyboard.tv.data.NotionApi
+import com.familyboard.tv.data.NotionDatabase
 import com.familyboard.tv.data.NotionOptions
 import com.familyboard.tv.data.WatchItem
 import com.familyboard.tv.data.getPgRating
 
 class FakeNotionApi : NotionApi {
     var online = true
+    var databases: List<NotionDatabase> = emptyList()
     val tasks = mutableMapOf<String, FamilyTask>()
     val groceries = mutableMapOf<String, GroceryItem>()
     val events = mutableMapOf<String, CalendarEvent>()
@@ -18,6 +20,11 @@ class FakeNotionApi : NotionApi {
     private var counter = 0
 
     override fun watchDbId(isShow: Boolean): String = if (isShow) "db-shows" else "db-movies"
+
+    override suspend fun searchDatabases(token: String): List<NotionDatabase> {
+        if (!online) throw IllegalStateException("offline")
+        return databases
+    }
 
     override suspend fun fetchAllFamilyData(token: String): FamilyData {
         if (!online) return FamilyData(null, null, null, null, null, null)

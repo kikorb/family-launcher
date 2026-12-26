@@ -20,6 +20,15 @@
     <string name="action_cancel">Cancelar</string>
     <string name="action_delete">Eliminar</string>
     <string name="common_ok">OK</string>
+    <string name="db_none">Ninguna</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_intro">Conecta tu integración de Notion para usar tus propias bases de datos.</string>
+    <string name="onboarding_connect">Conectar</string>
+    <string name="onboarding_saved_token_note">Ya tienes un token guardado</string>
+    <string name="onboarding_mapping_help">Elige qué base de Notion usa cada lista. Puedes cambiarlo después en Ajustes.</string>
+    <string name="onboarding_continue">Continuar</string>
+    <string name="onboarding_error">No se pudo conectar con Notion. Revisa el token e inténtalo de nuevo.</string>
 
     <!-- Settings -->
     <string name="settings_title">Ajustes</string>
@@ -34,13 +43,15 @@
     <string name="settings_token_reveal">Mostrar token</string>
     <string name="settings_token_hide">Ocultar token</string>
     <string name="settings_databases">Bases de Notion</string>
-    <string name="settings_databases_help">Id de cada base de tu espacio de trabajo de Notion</string>
+    <string name="settings_databases_help">Bases compartidas con tu integración de Notion</string>
     <string name="settings_db_calendar">Calendario</string>
     <string name="settings_db_todos">TODO</string>
     <string name="settings_db_shopping">Compra</string>
     <string name="settings_db_movies">Películas</string>
     <string name="settings_db_shows">Series</string>
-    <string name="settings_restore_defaults">Restaurar por defecto</string>
+    <string name="settings_rediscover">Volver a buscar</string>
+    <string name="settings_searching_databases">Buscando tus bases de datos…</string>
+    <string name="settings_discover_error">No se pudieron cargar las bases de datos</string>
     <string name="settings_connection">Conexión</string>
     <string name="settings_test_connection">Probar conexión</string>
     <string name="settings_connected_summary">Conectado: %1$d tareas, %2$d compras, %3$d eventos, %4$d películas, %5$d series</string>

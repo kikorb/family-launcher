@@ -25,13 +25,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.familyboard.phone.FamilyBoardApp
 import com.familyboard.phone.R
 import com.familyboard.phone.SyncViewModel
 import com.familyboard.phone.ui.calendar.CalendarScreen
 import com.familyboard.phone.ui.groceries.GroceriesScreen
+import com.familyboard.phone.ui.onboarding.OnboardingScreen
 import com.familyboard.phone.ui.settings.SettingsScreen
 import com.familyboard.phone.ui.tasks.TasksScreen
 import com.familyboard.phone.ui.watch.WatchScreen
@@ -43,9 +47,16 @@ private const val TAB_WATCH = 3
 
 @Composable
 fun FamilyBoardRoot() {
+    val app = LocalContext.current.applicationContext as FamilyBoardApp
+    val configured by app.configured.collectAsStateWithLifecycle()
     val syncViewModel: SyncViewModel = viewModel()
     var selectedTab by rememberSaveable { mutableIntStateOf(TAB_TASKS) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+
+    if (!configured) {
+        OnboardingScreen()
+        return
+    }
 
     BackHandler(enabled = showSettings) { showSettings = false }
 

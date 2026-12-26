@@ -47,6 +47,23 @@ class NotionConfigTest {
     }
 
     @Test
+    fun `fromPrefs with a null fallback keeps empty ids empty`() {
+        val ids = NotionDbIds.fromPrefs(MapPrefs(), fallback = null)
+        assertEquals(NotionDbIds.EMPTY, ids)
+    }
+
+    @Test
+    fun `fromPrefs with a null fallback keeps the saved ids and trims them`() {
+        val prefs = MapPrefs()
+        prefs.map["db_calendar"] = " db-cal "
+        prefs.map["db_todos"] = "db-todos"
+        val ids = NotionDbIds.fromPrefs(prefs, fallback = null)
+        assertEquals("db-cal", ids.calendar)
+        assertEquals("db-todos", ids.todos)
+        assertEquals("", ids.shopping)
+    }
+
+    @Test
     fun `fromPrefs ignores blank ids and keeps the saved ones`() {
         val prefs = MapPrefs()
         prefs.map["db_calendar"] = "   "

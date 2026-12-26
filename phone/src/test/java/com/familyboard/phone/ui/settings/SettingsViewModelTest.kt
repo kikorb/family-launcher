@@ -7,6 +7,7 @@ import com.familyboard.phone.ui.theme.ThemeMode
 import com.familyboard.tv.data.CalendarEvent
 import com.familyboard.tv.data.FamilyTask
 import com.familyboard.tv.data.GroceryItem
+import com.familyboard.tv.data.NotionDatabase
 import com.familyboard.tv.data.NotionDbIds
 import com.familyboard.tv.data.local.WatchEntity
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -79,22 +81,47 @@ class SettingsViewModelTest {
         viewModel.saveDbIds()
         assertEquals("db-cal", app.prefs.getString("db_calendar", null))
         assertEquals("db-todos", app.prefs.getString("db_todos", null))
-        assertEquals(
-            NotionDbIds.DEFAULT.copy(calendar = "db-cal", todos = "db-todos"),
-            NotionDbIds.fromPrefs(app.prefs)
-        )
+        val ids = NotionDbIds.fromPrefs(app.prefs, fallback = null)
+        assertEquals("db-cal", ids.calendar)
+        assertEquals("db-todos", ids.todos)
+        assertEquals("", ids.shopping)
     }
 
     @Test
-    fun `restore defaults refills the default database ids`() {
+    fun `database ids prefill empty when nothing is saved`() {
         val viewModel = SettingsViewModel(app, scope = vmScope)
-        viewModel.updateDbIds { it.copy(movies = "otra-cosa") }
-        viewModel.restoreDefaultDbIds()
-        assertEquals(NotionDbIds.DEFAULT, viewModel.state.value.dbIds)
+        assertEquals(NotionDbIds.EMPTY, viewModel.state.value.dbIds)
+    }
+
+    @Test
+    fun `rediscovering lists the databases shared with the token`() {
+        app.prefs.edit().putString("notion_token", "ntn_saved").apply()
+        app.fake.databases = listOf(NotionDatabase("db-cal", "Calendario"))
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        assertEquals(listOf(NotionDatabase("db-cal", "Calendario")), viewModel.state.value.databases)
+        assertFalse(viewModel.state.value.discovering)
+    }
+
+    @Test
+    fun `rediscovering without a token clears the options`() {
+        app.fake.databases = listOf(NotionDatabase("db-cal", "Calendario"))
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        viewModel.updateDbIds { it.copy(calendar = "db-cal") }
+        viewModel.refreshDatabases()
+        assertTrue(viewModel.state.value.databases.isEmpty())
+    }
+
+    @Test
+    fun `a failed rediscovery flags the error`() {
+        app.prefs.edit().putString("notion_token", "ntn_saved").apply()
+        app.fake.online = false
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        assertTrue(viewModel.state.value.discoverError)
     }
 
     @Test
     fun `test connection success reports the synced counts`() = runBlocking {
+        app.prefs.edit().putString("notion_token", "ntn_saved").apply()
         app.fake.tasks["t1"] = FamilyTask("t1", "lavar el coche", "Papa", completed = false)
         app.fake.groceries["g1"] = GroceryItem("g1", "pan", "", completed = false)
         app.fake.events["e1"] = CalendarEvent("e1", "Cumpleaños", "2026-12-26", 26, "")
@@ -125,6 +152,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `test connection failure reports an error`() = runBlocking {
+        app.prefs.edit().putString("notion_token", "ntn_saved").apply()
         app.fake.online = false
         val viewModel = SettingsViewModel(app, scope = vmScope)
         viewModel.testConnection()

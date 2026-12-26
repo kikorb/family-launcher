@@ -20,6 +20,15 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
     <string name="common_ok">OK</string>
+    <string name="db_none">None</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_intro">Connect your Notion integration to use your own databases.</string>
+    <string name="onboarding_connect">Connect</string>
+    <string name="onboarding_saved_token_note">You already have a saved token</string>
+    <string name="onboarding_mapping_help">Pick which Notion database each list uses. You can change this later in Settings.</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_error">Couldn\'t connect to Notion. Check the token and try again.</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
@@ -34,13 +43,15 @@
     <string name="settings_token_reveal">Show token</string>
     <string name="settings_token_hide">Hide token</string>
     <string name="settings_databases">Notion databases</string>
-    <string name="settings_databases_help">The id of each database in your Notion workspace</string>
+    <string name="settings_databases_help">Databases shared with your Notion integration</string>
     <string name="settings_db_calendar">Calendar</string>
     <string name="settings_db_todos">TODO</string>
     <string name="settings_db_shopping">Shopping</string>
     <string name="settings_db_movies">Movies</string>
     <string name="settings_db_shows">Shows</string>
-    <string name="settings_restore_defaults">Restore defaults</string>
+    <string name="settings_rediscover">Search again</string>
+    <string name="settings_searching_databases">Looking up your databases…</string>
+    <string name="settings_discover_error">Couldn\'t load the databases</string>
     <string name="settings_connection">Connection</string>
     <string name="settings_test_connection">Test connection</string>
     <string name="settings_connected_summary">Connected: %1$d tasks, %2$d shopping items, %3$d events, %4$d movies, %5$d shows</string>

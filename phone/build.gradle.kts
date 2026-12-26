@@ -1,5 +1,3 @@
-import secrets.secret
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,10 +13,8 @@ android {
         minSdk = 28
         targetSdk = 34
         resourceConfigurations += listOf("es", "en")
-        versionCode = 4
-        versionName = "1.2.1"
-
-        buildConfigField("String", "PERSONAL_NOTION_TOKEN", "\"${secret("PERSONAL_NOTION")}\"")
+        versionCode = 5
+        versionName = "1.3.0"
     }
 
     signingConfigs {
@@ -88,15 +84,4 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
     testImplementation("androidx.test:core:1.6.1")
-}
-
-tasks.named("preBuild") {
-    doFirst {
-        if (secret("PERSONAL_NOTION").isBlank()) {
-            throw GradleException(
-                "PERSONAL_NOTION is not set. Add it to .env or export your Notion integration " +
-                    "token before building, e.g. PERSONAL_NOTION=ntn_xxx (see README)."
-            )
-        }
-    }
 }
