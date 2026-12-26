@@ -3,8 +3,10 @@ package com.familyboard.phone.ui.settings
 import androidx.test.core.app.ApplicationProvider
 import com.familyboard.phone.SyncStatus
 import com.familyboard.phone.TestFamilyBoardApp
+import com.familyboard.phone.ui.common.labelRes
 import com.familyboard.phone.ui.theme.ThemeMode
 import com.familyboard.tv.data.CalendarEvent
+import com.familyboard.tv.data.DatabaseKind
 import com.familyboard.tv.data.FamilyTask
 import com.familyboard.tv.data.GroceryItem
 import com.familyboard.tv.data.NotionDatabase
@@ -158,5 +160,76 @@ class SettingsViewModelTest {
         viewModel.testConnection()
         viewModel.state.first { it.testOutcome != null }
         assertTrue(viewModel.state.value.testOutcome is TestOutcome.Error)
+    }
+
+    @Test
+    fun `refreshing databases also discovers the pages`() {
+        app.prefs.edit().putString("notion_token", "ntn_saved").apply()
+        app.fake.pages = listOf(NotionDatabase("page-1", "Familia"))
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        assertEquals(listOf(NotionDatabase("page-1", "Familia")), viewModel.state.value.pages)
+        assertFalse(viewModel.state.value.discovering)
+    }
+
+    @Test
+    fun `saving with a page creates the missing databases and maps them`() {
+        app.prefs.edit()
+            .putString("notion_token", "ntn_saved")
+            .putString("db_todos", "db-todos")
+            .apply()
+        app.fake.databases = listOf(NotionDatabase("db-todos", "TODO"))
+        app.fake.pages = listOf(NotionDatabase("page-1", "Familia"))
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        viewModel.selectPage("page-1")
+        viewModel.saveDbIds()
+        val created = app.fake.createdDatabases
+        assertEquals(4, created.size)
+        assertTrue(created.all { it.first == "page-1" })
+        assertEquals(
+            setOf(DatabaseKind.CALENDAR, DatabaseKind.SHOPPING, DatabaseKind.MOVIES, DatabaseKind.SHOWS),
+            created.map { it.third }.toSet()
+        )
+        assertEquals(
+            setOf(
+                app.getString(DatabaseKind.CALENDAR.labelRes()),
+                app.getString(DatabaseKind.SHOPPING.labelRes()),
+                app.getString(DatabaseKind.MOVIES.labelRes()),
+                app.getString(DatabaseKind.SHOWS.labelRes())
+            ),
+            created.map { it.second }.toSet()
+        )
+        val ids = NotionDbIds.fromPrefs(app.prefs, fallback = null)
+        assertEquals("db-todos", ids.todos)
+        assertTrue(ids.calendar.startsWith("new-db-"))
+        assertTrue(ids.shopping.startsWith("new-db-"))
+        assertTrue(ids.movies.startsWith("new-db-"))
+        assertTrue(ids.shows.startsWith("new-db-"))
+        val state = viewModel.state.value
+        assertFalse(state.creating)
+        assertFalse(state.createFailed)
+        assertEquals(5, state.databases.size)
+    }
+
+    @Test
+    fun `saving without a page skips creation`() {
+        app.prefs.edit().putString("notion_token", "ntn_saved").apply()
+        app.fake.pages = listOf(NotionDatabase("page-1", "Familia"))
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        viewModel.saveDbIds()
+        assertTrue(app.fake.createdDatabases.isEmpty())
+        assertEquals(NotionDbIds.EMPTY, NotionDbIds.fromPrefs(app.prefs, fallback = null))
+    }
+
+    @Test
+    fun `a creation failure flags the error`() {
+        app.prefs.edit().putString("notion_token", "ntn_saved").apply()
+        app.fake.pages = listOf(NotionDatabase("page-1", "Familia"))
+        val viewModel = SettingsViewModel(app, scope = vmScope)
+        viewModel.selectPage("page-1")
+        app.fake.online = false
+        viewModel.saveDbIds()
+        assertTrue(viewModel.state.value.createFailed)
+        assertFalse(viewModel.state.value.creating)
+        assertTrue(app.fake.createdDatabases.isEmpty())
     }
 }

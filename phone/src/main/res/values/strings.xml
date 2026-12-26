@@ -20,7 +20,12 @@
     <string name="action_cancel">Cancelar</string>
     <string name="action_delete">Eliminar</string>
     <string name="common_ok">OK</string>
-    <string name="db_none">Ninguna</string>
+    <string name="db_unassigned">Sin asignar</string>
+    <string name="db_create_missing">Crear las que falten en:</string>
+    <string name="db_create_page_label">Página</string>
+    <string name="db_no_create">No crear</string>
+    <string name="db_create_help">Las listas sin base asignada se crearán dentro de la página que elijas.</string>
+    <string name="db_create_error">No se pudieron crear las bases de datos. Inténtalo de nuevo.</string>
 
     <!-- Onboarding -->
     <string name="onboarding_intro">Conecta tu integración de Notion para usar tus propias bases de datos.</string>

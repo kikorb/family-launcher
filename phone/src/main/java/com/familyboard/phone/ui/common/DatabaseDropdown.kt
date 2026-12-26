@@ -21,14 +21,14 @@ fun DatabaseDropdown(
     label: String,
     selectedId: String,
     databases: List<NotionDatabase>,
-    noneLabel: String,
+    placeholder: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val value = when {
-        selectedId.isEmpty() -> noneLabel
+        selectedId.isEmpty() -> placeholder
         else -> databases.firstOrNull { it.id == selectedId }?.name ?: selectedId
     }
     ExposedDropdownMenuBox(
@@ -48,13 +48,6 @@ fun DatabaseDropdown(
                 .menuAnchor()
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(noneLabel) },
-                onClick = {
-                    expanded = false
-                    onSelect("")
-                }
-            )
             databases.forEach { database ->
                 DropdownMenuItem(
                     text = { Text(database.name) },

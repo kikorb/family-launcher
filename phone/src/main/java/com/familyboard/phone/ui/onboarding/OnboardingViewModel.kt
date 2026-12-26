@@ -4,6 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.familyboard.phone.FamilyBoardApp
+import com.familyboard.phone.ui.common.createDatabasesUnder
+import com.familyboard.phone.ui.common.idIn
+import com.familyboard.phone.ui.common.labelRes
+import com.familyboard.phone.ui.common.withId
+import com.familyboard.tv.data.DatabaseKind
 import com.familyboard.tv.data.NotionClient
 import com.familyboard.tv.data.NotionDatabase
 import com.familyboard.tv.data.NotionDbIds
@@ -16,8 +21,6 @@ import kotlinx.coroutines.launch
 
 enum class OnboardingStep { TOKEN, MAPPING }
 
-enum class DatabaseKind { CALENDAR, TODOS, SHOPPING, MOVIES, SHOWS }
-
 data class OnboardingUiState(
     val step: OnboardingStep,
     val token: String = "",
@@ -25,8 +28,15 @@ data class OnboardingUiState(
     val discovering: Boolean = false,
     val failed: Boolean = false,
     val databases: List<NotionDatabase> = emptyList(),
+    val pages: List<NotionDatabase> = emptyList(),
+    val pageId: String = "",
+    val creating: Boolean = false,
+    val createFailed: Boolean = false,
     val selections: NotionDbIds = NotionDbIds.EMPTY
-)
+) {
+    val unmappedKinds: List<DatabaseKind>
+        get() = DatabaseKind.entries.filter { it.idIn(selections).isBlank() }
+}
 
 class OnboardingViewModel @JvmOverloads constructor(
     application: Application,
@@ -69,13 +79,48 @@ class OnboardingViewModel @JvmOverloads constructor(
         state.copy(selections = selections)
     }
 
+    fun selectPage(pageId: String) = _state.update { it.copy(pageId = pageId, createFailed = false) }
+
     fun finish() {
         val state = _state.value
+        if (state.creating) return
+        val token = state.token.trim()
         app.prefs.edit()
-            .putString(FamilyBoardApp.KEY_NOTION_TOKEN, state.token.trim())
+            .putString(FamilyBoardApp.KEY_NOTION_TOKEN, token)
             .apply()
-        state.selections.saveTo(app.prefs)
-        (app.notion as? NotionClient)?.dbIds = state.selections
+        val unmapped = state.unmappedKinds
+        val pageId = state.pageId
+        if (unmapped.isEmpty() || pageId.isBlank()) {
+            complete(state.selections)
+            return
+        }
+        _state.update { it.copy(creating = true, createFailed = false) }
+        effectiveScope.launch {
+            runCatching {
+                val names = unmapped.associateWith { app.getString(it.labelRes()) }
+                val created = createDatabasesUnder(app.notion, pageId, names, token)
+                val selections = created.entries.fold(state.selections) { acc, entry ->
+                    entry.key.withId(acc, entry.value)
+                }
+                _state.update { current ->
+                    current.copy(
+                        creating = false,
+                        selections = selections,
+                        databases = current.databases + created.map { (kind, id) ->
+                            NotionDatabase(id, names.getValue(kind))
+                        }
+                    )
+                }
+                complete(selections)
+            }.onFailure {
+                _state.update { it.copy(creating = false, createFailed = true) }
+            }
+        }
+    }
+
+    private fun complete(selections: NotionDbIds) {
+        selections.saveTo(app.prefs)
+        (app.notion as? NotionClient)?.dbIds = selections
         app.markOnboarded()
         app.sync.syncNow()
     }
@@ -83,13 +128,16 @@ class OnboardingViewModel @JvmOverloads constructor(
     private fun discover(token: String) {
         effectiveScope.launch {
             _state.update { it.copy(discovering = true, failed = false) }
-            runCatching { app.notion.searchDatabases(token) }
-                .onSuccess { databases ->
+            runCatching {
+                app.notion.searchDatabases(token) to app.notion.searchPages(token)
+            }
+                .onSuccess { (databases, pages) ->
                     _state.update {
                         it.copy(
                             discovering = false,
                             token = token,
                             databases = databases,
+                            pages = pages,
                             selections = defaultIdsFor(databases),
                             step = OnboardingStep.MAPPING
                         )

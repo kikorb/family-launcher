@@ -178,7 +178,7 @@ private fun DatabasesSection(state: SettingsUiState, viewModel: SettingsViewMode
                     label = stringResource(R.string.settings_db_calendar),
                     selectedId = state.dbIds.calendar,
                     databases = state.databases,
-                    noneLabel = stringResource(R.string.db_none),
+                    placeholder = stringResource(R.string.db_unassigned),
                     onSelect = { id -> viewModel.updateDbIds { it.copy(calendar = id) } },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -186,7 +186,7 @@ private fun DatabasesSection(state: SettingsUiState, viewModel: SettingsViewMode
                     label = stringResource(R.string.settings_db_todos),
                     selectedId = state.dbIds.todos,
                     databases = state.databases,
-                    noneLabel = stringResource(R.string.db_none),
+                    placeholder = stringResource(R.string.db_unassigned),
                     onSelect = { id -> viewModel.updateDbIds { it.copy(todos = id) } },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -194,7 +194,7 @@ private fun DatabasesSection(state: SettingsUiState, viewModel: SettingsViewMode
                     label = stringResource(R.string.settings_db_shopping),
                     selectedId = state.dbIds.shopping,
                     databases = state.databases,
-                    noneLabel = stringResource(R.string.db_none),
+                    placeholder = stringResource(R.string.db_unassigned),
                     onSelect = { id -> viewModel.updateDbIds { it.copy(shopping = id) } },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -202,7 +202,7 @@ private fun DatabasesSection(state: SettingsUiState, viewModel: SettingsViewMode
                     label = stringResource(R.string.settings_db_movies),
                     selectedId = state.dbIds.movies,
                     databases = state.databases,
-                    noneLabel = stringResource(R.string.db_none),
+                    placeholder = stringResource(R.string.db_unassigned),
                     onSelect = { id -> viewModel.updateDbIds { it.copy(movies = id) } },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -210,10 +210,36 @@ private fun DatabasesSection(state: SettingsUiState, viewModel: SettingsViewMode
                     label = stringResource(R.string.settings_db_shows),
                     selectedId = state.dbIds.shows,
                     databases = state.databases,
-                    noneLabel = stringResource(R.string.db_none),
+                    placeholder = stringResource(R.string.db_unassigned),
                     onSelect = { id -> viewModel.updateDbIds { it.copy(shows = id) } },
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (state.unmappedKinds.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.db_create_missing),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    DatabaseDropdown(
+                        label = stringResource(R.string.db_create_page_label),
+                        selectedId = state.pageId,
+                        databases = state.pages,
+                        placeholder = stringResource(R.string.db_no_create),
+                        onSelect = viewModel::selectPage,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = stringResource(R.string.db_create_help),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (state.createFailed) {
+                    Text(
+                        text = stringResource(R.string.db_create_error),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -229,7 +255,7 @@ private fun DatabasesSection(state: SettingsUiState, viewModel: SettingsViewMode
                 Text(stringResource(R.string.settings_rediscover))
             }
             Spacer(Modifier.weight(1f))
-            Button(onClick = viewModel::saveDbIds) {
+            Button(onClick = viewModel::saveDbIds, enabled = !state.creating) {
                 Text(stringResource(R.string.action_save))
             }
         }

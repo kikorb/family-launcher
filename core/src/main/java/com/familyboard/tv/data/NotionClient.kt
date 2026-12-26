@@ -78,6 +78,45 @@ class NotionClient : NotionApi {
         return sb.toString()
     }
 
+    override suspend fun searchPages(token: String): List<NotionDatabase> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<NotionDatabase>()
+        var cursor: String? = null
+        repeat(MAX_PAGES) {
+            val payload = JSONObject()
+                .put("page_size", 100)
+                .put("filter", JSONObject().put("property", "object").put("value", "page"))
+            if (cursor != null) payload.put("start_cursor", cursor)
+            val req = request("$NOTION_BASE/search", token)
+                .post(payload.toString().toRequestBody(JSON))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) throw IllegalStateException("Notion search failed: ${resp.code}")
+                val json = JSONObject(resp.body?.string() ?: "{}")
+                val results = json.optJSONArray("results") ?: JSONArray()
+                for (i in 0 until results.length()) {
+                    val obj = results.getJSONObject(i)
+                    val id = obj.optString("id")
+                    if (id.isNotEmpty()) out.add(NotionDatabase(id, pageTitleFromProperties(obj.optJSONObject("properties"))))
+                }
+                cursor = if (json.optBoolean("has_more", false)) json.optString("next_cursor") else null
+            }
+            if (cursor == null) return@withContext out
+        }
+        out
+    }
+
+    override suspend fun createDatabase(parentPageId: String, name: String, kind: DatabaseKind?, token: String): String = withContext(Dispatchers.IO) {
+        val payload = JSONObject()
+            .put("parent", JSONObject().put("type", "page_id").put("page_id", parentPageId))
+            .put("title", JSONArray().put(JSONObject().put("text", JSONObject().put("content", name))))
+        if (kind != null) payload.put("properties", databaseSchema(kind))
+        val body = payload.toString().toRequestBody(JSON)
+        client.newCall(request("$NOTION_BASE/databases", token).post(body).build()).execute().use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("Notion create database failed: ${resp.code}")
+            JSONObject(resp.body?.string() ?: "{}").optString("id")
+        }
+    }
+
     override suspend fun fetchAllFamilyData(token: String): FamilyData = withContext(Dispatchers.IO) {
         FamilyData(
             events = runCatching { fetchCalendar(token) }.onFailure { Log.w(TAG, "calendar sync failed", it) }.getOrNull(),

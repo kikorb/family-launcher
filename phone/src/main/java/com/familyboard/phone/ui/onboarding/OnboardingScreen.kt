@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.familyboard.phone.R
 import com.familyboard.phone.ui.common.DatabaseDropdown
+import com.familyboard.tv.data.DatabaseKind
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -163,7 +164,7 @@ private fun MappingStep(state: OnboardingUiState, viewModel: OnboardingViewModel
                 label = stringResource(R.string.settings_db_calendar),
                 selectedId = state.selections.calendar,
                 databases = state.databases,
-                noneLabel = stringResource(R.string.db_none),
+                placeholder = stringResource(R.string.db_unassigned),
                 onSelect = { viewModel.select(DatabaseKind.CALENDAR, it) },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -171,7 +172,7 @@ private fun MappingStep(state: OnboardingUiState, viewModel: OnboardingViewModel
                 label = stringResource(R.string.settings_db_todos),
                 selectedId = state.selections.todos,
                 databases = state.databases,
-                noneLabel = stringResource(R.string.db_none),
+                placeholder = stringResource(R.string.db_unassigned),
                 onSelect = { viewModel.select(DatabaseKind.TODOS, it) },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -179,7 +180,7 @@ private fun MappingStep(state: OnboardingUiState, viewModel: OnboardingViewModel
                 label = stringResource(R.string.settings_db_shopping),
                 selectedId = state.selections.shopping,
                 databases = state.databases,
-                noneLabel = stringResource(R.string.db_none),
+                placeholder = stringResource(R.string.db_unassigned),
                 onSelect = { viewModel.select(DatabaseKind.SHOPPING, it) },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -187,7 +188,7 @@ private fun MappingStep(state: OnboardingUiState, viewModel: OnboardingViewModel
                 label = stringResource(R.string.settings_db_movies),
                 selectedId = state.selections.movies,
                 databases = state.databases,
-                noneLabel = stringResource(R.string.db_none),
+                placeholder = stringResource(R.string.db_unassigned),
                 onSelect = { viewModel.select(DatabaseKind.MOVIES, it) },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -195,15 +196,50 @@ private fun MappingStep(state: OnboardingUiState, viewModel: OnboardingViewModel
                 label = stringResource(R.string.settings_db_shows),
                 selectedId = state.selections.shows,
                 databases = state.databases,
-                noneLabel = stringResource(R.string.db_none),
+                placeholder = stringResource(R.string.db_unassigned),
                 onSelect = { viewModel.select(DatabaseKind.SHOWS, it) },
                 modifier = Modifier.fillMaxWidth()
             )
+            if (state.unmappedKinds.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.db_create_missing),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                DatabaseDropdown(
+                    label = stringResource(R.string.db_create_page_label),
+                    selectedId = state.pageId,
+                    databases = state.pages,
+                    placeholder = stringResource(R.string.db_no_create),
+                    onSelect = viewModel::selectPage,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = stringResource(R.string.db_create_help),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (state.createFailed) {
+                Text(
+                    text = stringResource(R.string.db_create_error),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             Button(
                 onClick = viewModel::finish,
+                enabled = !state.creating,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(stringResource(R.string.onboarding_continue))
+                if (state.creating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text(stringResource(R.string.onboarding_continue))
+                }
             }
         }
     }

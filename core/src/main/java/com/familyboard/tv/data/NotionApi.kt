@@ -4,6 +4,8 @@ import com.familyboard.tv.data.local.WatchEntity
 
 interface NotionApi {
     suspend fun searchDatabases(token: String): List<NotionDatabase>
+    suspend fun searchPages(token: String): List<NotionDatabase>
+    suspend fun createDatabase(parentPageId: String, name: String, kind: DatabaseKind?, token: String): String
     suspend fun fetchAllFamilyData(token: String): FamilyData
     suspend fun createTask(text: String, who: String?, token: String): String?
     suspend fun updateTask(pageId: String, text: String, who: String?, token: String): Boolean

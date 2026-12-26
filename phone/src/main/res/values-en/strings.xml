@@ -20,7 +20,12 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
     <string name="common_ok">OK</string>
-    <string name="db_none">None</string>
+    <string name="db_unassigned">Unassigned</string>
+    <string name="db_create_missing">Create the missing ones in:</string>
+    <string name="db_create_page_label">Page</string>
+    <string name="db_no_create">Don\'t create</string>
+    <string name="db_create_help">Lists without a database will be created inside the page you pick.</string>
+    <string name="db_create_error">Couldn\'t create the databases. Try again.</string>
 
     <!-- Onboarding -->
     <string name="onboarding_intro">Connect your Notion integration to use your own databases.</string>
