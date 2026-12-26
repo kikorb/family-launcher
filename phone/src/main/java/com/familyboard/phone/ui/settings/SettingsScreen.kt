@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.familyboard.phone.R
+import com.familyboard.phone.ui.common.DatabaseDropdown
 import com.familyboard.phone.ui.theme.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -158,20 +159,62 @@ private fun DatabasesSection(state: SettingsUiState, viewModel: SettingsViewMode
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(8.dp))
-        DbIdField(stringResource(R.string.settings_db_calendar), state.dbIds.calendar) { value ->
-            viewModel.updateDbIds { it.copy(calendar = value) }
-        }
-        DbIdField(stringResource(R.string.settings_db_todos), state.dbIds.todos) { value ->
-            viewModel.updateDbIds { it.copy(todos = value) }
-        }
-        DbIdField(stringResource(R.string.settings_db_shopping), state.dbIds.shopping) { value ->
-            viewModel.updateDbIds { it.copy(shopping = value) }
-        }
-        DbIdField(stringResource(R.string.settings_db_movies), state.dbIds.movies) { value ->
-            viewModel.updateDbIds { it.copy(movies = value) }
-        }
-        DbIdField(stringResource(R.string.settings_db_shows), state.dbIds.shows) { value ->
-            viewModel.updateDbIds { it.copy(shows = value) }
+        when {
+            state.discovering -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(vertical = 8.dp)
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.settings_searching_databases))
+            }
+            state.discoverError -> Text(
+                text = stringResource(R.string.settings_discover_error),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+            else -> {
+                DatabaseDropdown(
+                    label = stringResource(R.string.settings_db_calendar),
+                    selectedId = state.dbIds.calendar,
+                    databases = state.databases,
+                    noneLabel = stringResource(R.string.db_none),
+                    onSelect = { id -> viewModel.updateDbIds { it.copy(calendar = id) } },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                DatabaseDropdown(
+                    label = stringResource(R.string.settings_db_todos),
+                    selectedId = state.dbIds.todos,
+                    databases = state.databases,
+                    noneLabel = stringResource(R.string.db_none),
+                    onSelect = { id -> viewModel.updateDbIds { it.copy(todos = id) } },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                DatabaseDropdown(
+                    label = stringResource(R.string.settings_db_shopping),
+                    selectedId = state.dbIds.shopping,
+                    databases = state.databases,
+                    noneLabel = stringResource(R.string.db_none),
+                    onSelect = { id -> viewModel.updateDbIds { it.copy(shopping = id) } },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                DatabaseDropdown(
+                    label = stringResource(R.string.settings_db_movies),
+                    selectedId = state.dbIds.movies,
+                    databases = state.databases,
+                    noneLabel = stringResource(R.string.db_none),
+                    onSelect = { id -> viewModel.updateDbIds { it.copy(movies = id) } },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                DatabaseDropdown(
+                    label = stringResource(R.string.settings_db_shows),
+                    selectedId = state.dbIds.shows,
+                    databases = state.databases,
+                    noneLabel = stringResource(R.string.db_none),
+                    onSelect = { id -> viewModel.updateDbIds { it.copy(shows = id) } },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
         Row(
@@ -179,8 +222,11 @@ private fun DatabasesSection(state: SettingsUiState, viewModel: SettingsViewMode
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = viewModel::restoreDefaultDbIds) {
-                Text(stringResource(R.string.settings_restore_defaults))
+            TextButton(
+                onClick = viewModel::refreshDatabases,
+                enabled = !state.discovering
+            ) {
+                Text(stringResource(R.string.settings_rediscover))
             }
             Spacer(Modifier.weight(1f))
             Button(onClick = viewModel::saveDbIds) {
@@ -227,19 +273,6 @@ private fun ConnectionSection(state: SettingsUiState, onTest: () -> Unit) {
             }
         }
     }
-}
-
-@Composable
-private fun DbIdField(label: String, value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        singleLine = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-    )
 }
 
 @Composable

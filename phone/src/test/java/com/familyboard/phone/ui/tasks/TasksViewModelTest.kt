@@ -29,6 +29,7 @@ class TasksViewModelTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
+        app.prefs.edit().putString("notion_token", "tok").apply()
         vmScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     }
 

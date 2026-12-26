@@ -8,6 +8,7 @@ import com.familyboard.phone.R
 import com.familyboard.phone.SyncOutcome
 import com.familyboard.phone.ui.theme.ThemeMode
 import com.familyboard.tv.data.NotionClient
+import com.familyboard.tv.data.NotionDatabase
 import com.familyboard.tv.data.NotionDbIds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,9 +25,12 @@ sealed interface TestOutcome {
 
 data class SettingsUiState(
     val token: String = "",
-    val dbIds: NotionDbIds = NotionDbIds.DEFAULT,
+    val dbIds: NotionDbIds = NotionDbIds.EMPTY,
     val testing: Boolean = false,
-    val testOutcome: TestOutcome? = null
+    val testOutcome: TestOutcome? = null,
+    val databases: List<NotionDatabase> = emptyList(),
+    val discovering: Boolean = false,
+    val discoverError: Boolean = false
 )
 
 class SettingsViewModel @JvmOverloads constructor(
@@ -40,12 +44,16 @@ class SettingsViewModel @JvmOverloads constructor(
     private val _state = MutableStateFlow(
         SettingsUiState(
             token = app.notionToken(),
-            dbIds = NotionDbIds.fromPrefs(app.prefs)
+            dbIds = NotionDbIds.fromPrefs(app.prefs, fallback = null)
         )
     )
     val state: StateFlow<SettingsUiState> = _state
 
     val themeMode: StateFlow<ThemeMode> = app.themeMode
+
+    init {
+        if (_state.value.token.isNotBlank()) refreshDatabases()
+    }
 
     fun setThemeMode(mode: ThemeMode) = app.setThemeMode(mode)
 
@@ -54,12 +62,29 @@ class SettingsViewModel @JvmOverloads constructor(
     fun updateDbIds(update: (NotionDbIds) -> NotionDbIds) =
         _state.update { it.copy(dbIds = update(it.dbIds)) }
 
-    fun restoreDefaultDbIds() = _state.update { it.copy(dbIds = NotionDbIds.DEFAULT) }
+    fun refreshDatabases() {
+        val token = _state.value.token.trim()
+        if (token.isEmpty()) {
+            _state.update { it.copy(databases = emptyList(), discoverError = false) }
+            return
+        }
+        effectiveScope.launch {
+            _state.update { it.copy(discovering = true, discoverError = false) }
+            runCatching { app.notion.searchDatabases(token) }
+                .onSuccess { databases ->
+                    _state.update { it.copy(discovering = false, databases = databases) }
+                }
+                .onFailure {
+                    _state.update { it.copy(discovering = false, discoverError = true) }
+                }
+        }
+    }
 
     fun saveToken() {
         app.prefs.edit()
             .putString(FamilyBoardApp.KEY_NOTION_TOKEN, _state.value.token.trim())
             .apply()
+        app.refreshConfigured()
         app.sync.syncNow()
     }
 
@@ -67,6 +92,7 @@ class SettingsViewModel @JvmOverloads constructor(
         val dbIds = _state.value.dbIds
         dbIds.saveTo(app.prefs)
         (app.notion as? NotionClient)?.dbIds = dbIds
+        app.refreshConfigured()
         app.sync.syncNow()
     }
 

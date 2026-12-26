@@ -44,6 +44,40 @@ class NotionClient : NotionApi {
 
     override fun watchDbId(isShow: Boolean): String = if (isShow) dbIds.shows else dbIds.movies
 
+    override suspend fun searchDatabases(token: String): List<NotionDatabase> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<NotionDatabase>()
+        var cursor: String? = null
+        repeat(MAX_PAGES) {
+            val payload = JSONObject()
+                .put("page_size", 100)
+                .put("filter", JSONObject().put("property", "object").put("value", "database"))
+            if (cursor != null) payload.put("start_cursor", cursor)
+            val req = request("$NOTION_BASE/search", token)
+                .post(payload.toString().toRequestBody(JSON))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) throw IllegalStateException("Notion search failed: ${resp.code}")
+                val json = JSONObject(resp.body?.string() ?: "{}")
+                val results = json.optJSONArray("results") ?: JSONArray()
+                for (i in 0 until results.length()) {
+                    val obj = results.getJSONObject(i)
+                    val id = obj.optString("id")
+                    if (id.isNotEmpty()) out.add(NotionDatabase(id, databaseTitle(obj)))
+                }
+                cursor = if (json.optBoolean("has_more", false)) json.optString("next_cursor") else null
+            }
+            if (cursor == null) return@withContext out
+        }
+        out
+    }
+
+    private fun databaseTitle(database: JSONObject): String {
+        val arr = database.optJSONArray("title") ?: return ""
+        val sb = StringBuilder()
+        for (i in 0 until arr.length()) sb.append(arr.getJSONObject(i).optString("plain_text", ""))
+        return sb.toString()
+    }
+
     override suspend fun fetchAllFamilyData(token: String): FamilyData = withContext(Dispatchers.IO) {
         FamilyData(
             events = runCatching { fetchCalendar(token) }.onFailure { Log.w(TAG, "calendar sync failed", it) }.getOrNull(),
@@ -61,6 +95,7 @@ class NotionClient : NotionApi {
         .header("Notion-Version", NOTION_VERSION)
 
     private fun queryAll(dbId: String, token: String): List<JSONObject> {
+        if (dbId.isBlank()) return emptyList()
         val all = mutableListOf<JSONObject>()
         var cursor: String? = null
         repeat(MAX_PAGES) {
@@ -96,8 +131,8 @@ class NotionClient : NotionApi {
         JSONArray().put(JSONObject().put("text", JSONObject().put("content", text)))
     )
 
-    private fun selectOptions(props: JSONObject, name: String): List<String> {
-        val arr = props.optJSONObject(name)?.optJSONObject("select")?.optJSONArray("options") ?: return emptyList()
+    private fun selectOptions(props: JSONObject?, name: String): List<String> {
+        val arr = props?.optJSONObject(name)?.optJSONObject("select")?.optJSONArray("options") ?: return emptyList()
         return (0 until arr.length()).map { arr.getJSONObject(it).optString("name") }.filter { it.isNotBlank() }
     }
 
@@ -109,15 +144,26 @@ class NotionClient : NotionApi {
         }
     }
 
+    private fun databasePropertiesOrNull(dbId: String, token: String): JSONObject? {
+        if (dbId.isBlank()) return null
+        return try {
+            databaseProperties(dbId, token)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun fetchOptions(token: String): NotionOptions {
-        val calendarProps = databaseProperties(dbIds.calendar, token)
-        if (!calendarProps.has(REPEAT_PROPERTY)) addRepeatProperty(token)
-        if (!calendarProps.has(TIME_PROPERTY)) addTimeProperty(token)
+        val calendarProps = databasePropertiesOrNull(dbIds.calendar, token)
+        if (calendarProps != null) {
+            if (!calendarProps.has(REPEAT_PROPERTY)) addRepeatProperty(token)
+            if (!calendarProps.has(TIME_PROPERTY)) addTimeProperty(token)
+        }
         return NotionOptions(
-            who = selectOptions(databaseProperties(dbIds.todos, token), "Quién"),
-            groceryTypes = selectOptions(databaseProperties(dbIds.shopping, token), "Type"),
+            who = selectOptions(databasePropertiesOrNull(dbIds.todos, token), "Quién"),
+            groceryTypes = selectOptions(databasePropertiesOrNull(dbIds.shopping, token), "Type"),
             eventTypes = selectOptions(calendarProps, "Type"),
-            watchWho = selectOptions(databaseProperties(dbIds.movies, token), "Quién")
+            watchWho = selectOptions(databasePropertiesOrNull(dbIds.movies, token), "Quién")
         )
     }
 
@@ -289,15 +335,20 @@ class NotionClient : NotionApi {
         client.newCall(request("$NOTION_BASE/pages/$pageId", token).patch(body).build()).execute().use { it.isSuccessful }
     } catch (e: Exception) { false }
 
-    private fun createPage(dbId: String, properties: JSONObject, token: String): String? = try {
-        val body = JSONObject()
-            .put("parent", JSONObject().put("database_id", dbId))
-            .put("properties", properties)
-            .toString().toRequestBody(JSON)
-        client.newCall(request("$NOTION_BASE/pages", token).post(body).build()).execute().use { resp ->
-            if (resp.isSuccessful) JSONObject(resp.body?.string() ?: "{}").optString("id").ifEmpty { null } else null
+    private fun createPage(dbId: String, properties: JSONObject, token: String): String? {
+        if (dbId.isBlank()) return null
+        return try {
+            val body = JSONObject()
+                .put("parent", JSONObject().put("database_id", dbId))
+                .put("properties", properties)
+                .toString().toRequestBody(JSON)
+            client.newCall(request("$NOTION_BASE/pages", token).post(body).build()).execute().use { resp ->
+                if (resp.isSuccessful) JSONObject(resp.body?.string() ?: "{}").optString("id").ifEmpty { null } else null
+            }
+        } catch (e: Exception) {
+            null
         }
-    } catch (e: Exception) { null }
+    }
 
     override suspend fun updateTaskStatus(pageId: String, isDone: Boolean, token: String): Boolean = withContext(Dispatchers.IO) {
         val status = JSONObject().put("status", JSONObject().put("name", if (isDone) "Done" else "Not started"))

@@ -21,6 +21,7 @@ class SyncControllerTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
+        app.prefs.edit().putString("notion_token", "tok").apply()
     }
 
     @Test

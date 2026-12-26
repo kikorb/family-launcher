@@ -50,15 +50,16 @@ The shared data layer (Room, Notion sync, domain models, TMDB client) lives in t
 
 `:phone` is a Material 3 companion app (package `com.familyboard.phone`, label **Family Board**) for adding to the family's lists from anywhere. It shows the same four lists as the TV, Tareas, Compra, Calendario and Ver, in a bottom navigation bar, and the Calendario tab is a month grid where you pick a day and add or edit events. It is offline-first on the shared `:core` Room database, so every change is written locally and pushed to Notion on the next sync. It is a capture device you use on the go, not the home screen.
 
+**First launch brings your own Notion.** Nothing is baked into the APK: on first launch the app walks you through connecting your own Notion integration. Paste your integration token, then pick which database each list uses (the app suggests matches by name, e.g. *Calendario*, *TODO*, *Shopping list*, *Películas*, *Series*, and *Ninguna* skips a list). The token and the five database ids are stored per install in the app's preferences, so a friend who sideloads the APK sees their own data, not the author's. Ajustes keeps the token field, the same five dropdowns and a **Volver a buscar** action that re-runs the lookup. The phone app needs no build-time secrets at all; without `TMDB_API_KEY` the Ver list simply has no poster search.
+
 Build the debug APK and install it on a phone or emulator:
 
 ```bash
-export PERSONAL_NOTION=ntn_your_integration_token
 ./gradlew :phone:assembleDebug
 adb install -r phone/build/outputs/apk/debug/phone-debug.apk
 ```
 
-The phone release build (`:phone:assembleRelease`) is R8-minified and resource-shrunk, signed with the same committed `keystore/debug.keystore`, and needs `PERSONAL_NOTION` and `TMDB_API_KEY` (both compiled into the APK via `BuildConfig`; no Watchmode key). In the Ver list, typing a title searches TMDB: pick a result to attach its poster, year and rating, or save manually for a placeholder poster.
+The phone release build (`:phone:assembleRelease`) is R8-minified and resource-shrunk and signed with the same committed `keystore/debug.keystore`. In the Ver list, typing a title searches TMDB: pick a result to attach its poster, year and rating, or save manually for a placeholder poster.
 
 ## Continuous integration and releases
 
