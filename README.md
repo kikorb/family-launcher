@@ -3,8 +3,8 @@
 A family dashboard that replaces the Google TV home screen on a Chromecast with Google TV (or any Android TV). It shows the clock, weather, a rolling 7-day calendar strip, favourite apps, and your family's shared Notion lists, all driven from the remote.
 
 - **Home**: clock, weather, today + 6 days with events and birthdays, a dock with up to 5 favourite apps.
-- **Up**: month calendar. Press OK on a day to add an event by voice or keyboard, or edit existing ones.
-- **Right**: family tasks and shopping list, synced with Notion. Add by voice (🎤 Dictar) or keyboard (⌨ Añadir), pick *Quién* / *Tipo* from your Notion options, and edit existing items (✎ Editar).
+- **Up**: month calendar. Days with events or tasks due are marked; press OK on a day to add an event by voice or keyboard, edit existing ones, or see the tasks due that day.
+- **Right**: family tasks and shopping list, synced with Notion. Add by voice (🎤 Dictar) or keyboard (⌨ Añadir), pick *Quién* / *Tipo* from your Notion options, set an optional due date (*Fecha límite*), and edit existing items (✎ Editar).
 - **Down**: all apps. The ★ Favoritas button picks which 5 appear on the home dock.
 - **Left**: films and TV shows to watch, synced with Notion. Add by voice or keyboard, pick the right match with poster, year and rating from TMDB, tag who recommended it (*Quién*), and tick it off once seen.
 - **Apps drawer → ⚙ Ajustes**: light/dark mode, wallpapers (built-in and searchable gallery) and the TV's system settings.
@@ -21,7 +21,7 @@ Create a Notion integration, share three databases with it, and export its token
 
 | Database | Properties used |
 | --- | --- |
-| Tasks | `Qué` (title), `Quién` (select), `Status` (status: Not started / In progress / Done) |
+| Tasks | `Qué` (title), `Quién` (select), `Status` (status: Not started / In progress / Done), `Fecha límite` (date, optional, created automatically) |
 | Shopping | `Name` (title), `Type` (select), `Purchased` (checkbox) |
 | Calendar | `Name` (title), `Date` (date), `Type` (select), `Repetir cada año` (checkbox, created automatically) |
 | Films / TV shows (two databases) | `Name` (title), `Quién` (select), `Visto` (checkbox), `Año`, `Nota`, `TMDB ID` (numbers), `Póster`, `Enlace` (urls), `Sinopsis` (text) |
@@ -48,7 +48,7 @@ The shared data layer (Room, Notion sync, domain models, TMDB client) lives in t
 
 ## Phone app
 
-`:phone` is a Material 3 companion app (package `com.familyboard.phone`, label **Family Board**) for adding to the family's lists from anywhere. It shows the same four lists as the TV, Tareas, Compra, Calendario and Ver, in a bottom navigation bar, and the Calendario tab is a month grid where you pick a day and add or edit events. It is offline-first on the shared `:core` Room database, so every change is written locally and pushed to Notion on the next sync. It is a capture device you use on the go, not the home screen.
+`:phone` is a Material 3 companion app (package `com.familyboard.phone`, label **Family Board**) for adding to the family's lists from anywhere. It shows the same four lists as the TV, Tareas, Compra, Calendario and Ver, in a bottom navigation bar, and the Calendario tab is a month grid where you pick a day and add or edit events; days with events or tasks due are marked, and a day's panel lists the tasks due that day after the events. It is offline-first on the shared `:core` Room database, so every change is written locally and pushed to Notion on the next sync. It is a capture device you use on the go, not the home screen.
 
 **First launch brings your own Notion.** Nothing is baked into the APK: on first launch the app walks you through connecting your own Notion integration. Paste your integration token, then pick which database each list uses (the app suggests matches by name, e.g. *Calendario*, *TODO*, *Shopping list*, *Películas*, *Series*, and a list left without a match shows *Sin asignar*). If some lists still have no database, a page picker appears: pick one of the pages shared with your integration and the app creates the missing databases inside that page, carrying the schema the app writes to. Ajustes keeps the token field, the same five dropdowns, the same page picker and a **Volver a buscar** action that re-runs the lookup, so the missing ones can be created later too. The token and the five database ids are stored per install in the app's preferences, so a friend who sideloads the APK sees their own data, not the author's. The phone app needs no build-time secrets at all; without `TMDB_API_KEY` the Ver list simply has no poster search.
 

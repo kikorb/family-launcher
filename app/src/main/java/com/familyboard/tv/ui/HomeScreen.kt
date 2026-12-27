@@ -52,6 +52,7 @@ import com.familyboard.tv.data.*
 import com.familyboard.tv.ui.theme.*
 import java.text.SimpleDateFormat
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.*
 
@@ -203,13 +204,14 @@ fun HomeScreen(
     calendarChoiceIndex: Int = 0,
     calendarChoiceActionIndex: Int = 0,
     calendarChoiceEvents: List<CalendarEvent> = emptyList(),
+    calendarChoiceTasks: List<FamilyTask> = emptyList(),
     onCalendarAction: (Int, Int) -> Unit = { _, _ -> },
     onDismissCalendarChoice: () -> Unit = {},
     entryForm: EntryForm? = null,
     taskWhoOptions: List<String> = emptyList(),
     groceryTypeOptions: List<String> = emptyList(),
     eventTypeOptions: List<String> = emptyList(),
-    onSubmitEntry: (String, String, Boolean, String?) -> Unit = { _, _, _, _ -> },
+    onSubmitEntry: (String, String, Boolean, String?, String?) -> Unit = { _, _, _, _, _ -> },
     onCancelEntry: () -> Unit = {},
     notionSettings: NotionSettingsUi? = null,
     onOpenNotionSettings: () -> Unit = {},
@@ -373,6 +375,7 @@ fun HomeScreen(
         ) {
             MonthCalendarScreen(
                 events = events,
+                tasks = todos,
                 isDarkMode = isDarkMode,
                 focusedDay = monthDayFocusedIndex,
                 monthOffset = monthOffset,
@@ -467,6 +470,7 @@ fun HomeScreen(
             CalendarChoiceOverlay(
                 dateStr = calendarChoiceDate,
                 events = calendarChoiceEvents,
+                tasks = calendarChoiceTasks,
                 selectedIndex = calendarChoiceIndex,
                 actionIndex = calendarChoiceActionIndex,
                 isDarkMode = isDarkMode,
@@ -608,6 +612,7 @@ private fun OverlayButton(
 private fun CalendarChoiceOverlay(
     dateStr: String,
     events: List<CalendarEvent>,
+    tasks: List<FamilyTask>,
     selectedIndex: Int,
     actionIndex: Int,
     isDarkMode: Boolean,
@@ -686,6 +691,50 @@ private fun CalendarChoiceOverlay(
                             ActionIconButton("✎", actionIndex == 0, isDarkMode) { onAction(index, 0) }
                             ActionIconButton("✕", actionIndex == 1, isDarkMode, accentColor = Color(0xFFEF4444)) { onAction(index, 1) }
                         }
+                    }
+                }
+            }
+            tasks.forEach { task ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isDarkMode) Color(0x18FFFFFF) else Color(0xE8FFFFFF))
+                        .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = task.text,
+                            fontSize = 15.sp,
+                            fontWeight = if (task.completed) FontWeight.Normal else FontWeight.Medium,
+                            color = if (task.completed) subtextColor else titleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val detail = listOfNotNull(
+                            task.assignee.ifBlank { null },
+                            if (task.completed) "✓" else null
+                        ).joinToString("  ·  ")
+                        if (detail.isNotEmpty()) {
+                            Text(text = detail, fontSize = 12.sp, color = subtextColor, maxLines = 1)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0x40F59E0B))
+                            .border(1.dp, Color(0x99F59E0B), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.calendar_task_chip),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFF59E0B)
+                        )
                     }
                 }
             }
@@ -816,13 +865,14 @@ private fun EntryFormOverlay(
     form: EntryForm,
     options: List<String>,
     isDarkMode: Boolean,
-    onSubmit: (String, String, Boolean, String?) -> Unit,
+    onSubmit: (String, String, Boolean, String?, String?) -> Unit,
     onCancel: () -> Unit
 ) {
     val titleColor = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subtextColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
     var text by remember { mutableStateOf(form.initialText) }
     var timeText by remember { mutableStateOf(form.initialTime ?: "") }
+    var dueText by remember { mutableStateOf(form.initialDueDate ?: "") }
     var repeat by remember { mutableStateOf(form.initialRepeat) }
     var repeatTouched by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(form.initialOption) }
@@ -838,23 +888,30 @@ private fun EntryFormOverlay(
     val cancelRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val toggleRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val timeRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val dueRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val stop = androidx.compose.ui.focus.FocusRequester.Cancel
     val isEvent = form.kind == EntryKind.EVENT
+    val isTask = form.kind == EntryKind.TASK
     val selectedChip = if (options.isNotEmpty()) chipRequesters[selected] else null
-    val belowTitle = if (isEvent) timeRequester else (selectedChip ?: addRequester)
+    val belowTitle = when {
+        isEvent -> timeRequester
+        isTask -> dueRequester
+        else -> selectedChip ?: addRequester
+    }
     val belowChips = if (isEvent) toggleRequester else addRequester
     val belowTime = selectedChip ?: toggleRequester
-    val aboveButtons = if (isEvent) toggleRequester else (selectedChip ?: focusRequester)
+    val belowDue = selectedChip ?: addRequester
+    val aboveButtons = if (isEvent) toggleRequester else if (isTask) dueRequester else (selectedChip ?: focusRequester)
     val chipCount = if (options.isNotEmpty()) optionList.size else 0
-    val timePoint = if (isEvent) 1 else 0
-    val firstChipPoint = timePoint + 1
-    val lastChipPoint = timePoint + chipCount
-    val togglePoint = lastChipPoint + 1
-    val addPoint = togglePoint + 1
+    val extraPoint = if (isEvent || isTask) 1 else 0
+    val firstChipPoint = extraPoint + 1
+    val lastChipPoint = extraPoint + chipCount
+    val togglePoint = if (isEvent) lastChipPoint + 1 else Int.MIN_VALUE
+    val addPoint = if (isEvent) lastChipPoint + 2 else lastChipPoint + 1
     val cancelPoint = addPoint + 1
     val belowButtonsPoint = if (isEvent) togglePoint else addPoint
-    val aboveButtonsPoint = if (isEvent) togglePoint else firstChipPoint
-    val chipUpPoint = if (isEvent) timePoint else 0
+    val aboveButtonsPoint = if (isEvent) togglePoint else if (isTask) extraPoint else firstChipPoint
+    val chipUpPoint = extraPoint
     var focusPoint by remember { mutableStateOf(0) }
 
     val isEdit = form.editId != null
@@ -878,7 +935,7 @@ private fun EntryFormOverlay(
 
     fun submit() {
         val value = text.trim()
-        if (value.isNotEmpty()) onSubmit(value, selected, repeat && isEvent, timeText) else onCancel()
+        if (value.isNotEmpty()) onSubmit(value, selected, repeat && isEvent, timeText, dueText) else onCancel()
     }
 
     LaunchedEffect(Unit) {
@@ -896,8 +953,9 @@ private fun EntryFormOverlay(
                 fun request(point: Int) {
                     when {
                         point == 0 -> focusRequester.requestFocus()
-                        point == timePoint && isEvent -> timeRequester.requestFocus()
-                        point in firstChipPoint..lastChipPoint -> chipRequesters.getValue(optionList[point - timePoint - 1]).requestFocus()
+                        point == extraPoint && isEvent -> timeRequester.requestFocus()
+                        point == extraPoint && isTask -> dueRequester.requestFocus()
+                        point in firstChipPoint..lastChipPoint -> chipRequesters.getValue(optionList[point - extraPoint - 1]).requestFocus()
                         point == togglePoint -> toggleRequester.requestFocus()
                         point == addPoint -> addRequester.requestFocus()
                         point == cancelPoint -> cancelRequester.requestFocus()
@@ -905,14 +963,14 @@ private fun EntryFormOverlay(
                 }
                 when (native.keyCode) {
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN -> when (focusPoint) {
-                        0, timePoint -> request(if (chipCount > 0) firstChipPoint else belowButtonsPoint)
+                        0, extraPoint -> request(if (chipCount > 0) firstChipPoint else belowButtonsPoint)
                         in firstChipPoint..lastChipPoint -> request(belowButtonsPoint)
                         togglePoint -> request(addPoint)
                         else -> {}
                     }
                     android.view.KeyEvent.KEYCODE_DPAD_UP -> when (focusPoint) {
                         in firstChipPoint..lastChipPoint -> request(chipUpPoint)
-                        togglePoint -> request(if (chipCount > 0) timePoint + 1 + optionList.indexOf(selected) else chipUpPoint)
+                        togglePoint -> request(if (chipCount > 0) extraPoint + 1 + optionList.indexOf(selected) else chipUpPoint)
                         addPoint, cancelPoint -> request(aboveButtonsPoint)
                         else -> {}
                     }
@@ -1013,7 +1071,7 @@ private fun EntryFormOverlay(
                             left = stop
                             right = stop
                         }
-                        .onFocusChanged { timeFocused = it.isFocused; if (it.isFocused) focusPoint = timePoint }
+                        .onFocusChanged { timeFocused = it.isFocused; if (it.isFocused) focusPoint = extraPoint }
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (isDarkMode) Color(0x22FFFFFF) else Color(0x0F000000))
                         .border(
@@ -1025,6 +1083,49 @@ private fun EntryFormOverlay(
                     decorationBox = { inner ->
                         Box {
                             if (timeText.isEmpty()) Text(text = "HH:MM", fontSize = 18.sp, color = subtextColor)
+                            inner()
+                        }
+                    }
+                )
+            }
+
+            if (isTask) {
+                Text(text = stringResource(R.string.entry_due_label), fontSize = 13.sp, color = subtextColor, fontWeight = FontWeight.Medium)
+                var dueFocused by remember { mutableStateOf(false) }
+                androidx.compose.foundation.text.BasicTextField(
+                    value = dueText,
+                    onValueChange = { dueText = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = titleColor, fontSize = 18.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(FocusCyan),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Next
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onNext = {
+                        keyboard?.hide()
+                        belowDue.requestFocus()
+                    }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(dueRequester)
+                        .focusProperties {
+                            up = focusRequester
+                            down = belowDue
+                            left = stop
+                            right = stop
+                        }
+                        .onFocusChanged { dueFocused = it.isFocused; if (it.isFocused) focusPoint = extraPoint }
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isDarkMode) Color(0x22FFFFFF) else Color(0x0F000000))
+                        .border(
+                            width = if (dueFocused) 2.5.dp else 1.dp,
+                            color = if (dueFocused) FocusCyan else subtextColor,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    decorationBox = { inner ->
+                        Box {
+                            if (dueText.isEmpty()) Text(text = stringResource(R.string.entry_due_placeholder), fontSize = 18.sp, color = subtextColor)
                             inner()
                         }
                     }
@@ -1046,10 +1147,10 @@ private fun EntryFormOverlay(
                                 .focusProperties {
                                     left = if (index > 0) chipRequesters.getValue(optionList[index - 1]) else stop
                                     right = if (index < optionList.lastIndex) chipRequesters.getValue(optionList[index + 1]) else stop
-                                    up = if (isEvent) timeRequester else focusRequester
+                                    up = if (isEvent) timeRequester else if (isTask) dueRequester else focusRequester
                                     down = belowChips
                                 }
-                                .onFocusChanged { chipFocused = it.isFocused; if (it.isFocused) focusPoint = timePoint + 1 + index }
+                                .onFocusChanged { chipFocused = it.isFocused; if (it.isFocused) focusPoint = extraPoint + 1 + index }
                                 .clip(RoundedCornerShape(50.dp))
                                 .background(
                                     if (chipFocused) FocusCyan
@@ -1333,6 +1434,30 @@ private fun EventChip(event: CalendarEvent, isDarkMode: Boolean, compact: Boolea
             fontWeight = FontWeight.SemiBold,
             color = if (isDarkMode) Color.White else Color(0xFF0F172A),
             maxLines = if (compact) 1 else 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun TaskChip(task: FamilyTask, isDarkMode: Boolean) {
+    val accent = Color(0xFFF59E0B)
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(accent.copy(alpha = if (isDarkMode) 0.40f else 0.26f))
+            .border(1.dp, accent.copy(alpha = 0.85f), shape)
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+    ) {
+        Text(
+            text = task.text,
+            fontSize = 9.sp,
+            lineHeight = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isDarkMode) Color.White else Color(0xFF0F172A),
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -2214,6 +2339,7 @@ private fun MonthArrow(symbol: String, focused: Boolean, isDarkMode: Boolean, ti
 @Composable
 fun MonthCalendarScreen(
     events: List<CalendarEvent>,
+    tasks: List<FamilyTask> = emptyList(),
     isDarkMode: Boolean,
     focusedDay: Int,
     monthOffset: Int = 0,
@@ -2309,10 +2435,14 @@ fun MonthCalendarScreen(
                         }
                         val dateStr = "%04d-%02d-%02d".format(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, day)
                         val dayEvents = events.orderedForDay(dateStr)
+                        val dayTasks = tasks.dueOn(dateStr)
                         val isFocused = day == focusedDay
                         val isToday = day == todayNum
-                        val overflow = dayEvents.size > 4
-                        val shown = if (overflow) dayEvents.take(3) else dayEvents
+                        val dayTotal = dayEvents.size + dayTasks.size
+                        val overflow = dayTotal > 4
+                        val limit = if (overflow) 3 else dayTotal
+                        val shownEvents = dayEvents.take(limit.coerceAtMost(dayEvents.size))
+                        val shownTasks = dayTasks.take((limit - shownEvents.size).coerceAtLeast(0))
 
                         Row(
                             modifier = Modifier
@@ -2344,13 +2474,14 @@ fun MonthCalendarScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                shown.forEach { EventChip(it, isDarkMode, compact = true) }
+                                shownEvents.forEach { EventChip(it, isDarkMode, compact = true) }
+                                shownTasks.forEach { TaskChip(it, isDarkMode) }
                                 if (overflow) {
                                     Text(
                                         text = pluralStringResource(
                                             R.plurals.events_more,
-                                            dayEvents.size - shown.size,
-                                            dayEvents.size - shown.size
+                                            dayTotal - limit,
+                                            dayTotal - limit
                                         ),
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -2476,7 +2607,9 @@ private data class ListRowData(
     val trailingColor: Color,
     val posterUrl: String? = null,
     val detail: String = "",
-    val pg: String? = null
+    val pg: String? = null,
+    val dueLabel: String? = null,
+    val overdue: Boolean = false
 )
 
 @Composable
@@ -2666,6 +2799,24 @@ private fun ListCard(
                             if (row.pg != null) {
                                 PgBadge(pg = row.pg)
                             }
+                            if (row.dueLabel != null) {
+                                val dueColor = if (row.overdue) Color(0xFFF87171) else Color(0xFFF59E0B)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(dueColor.copy(alpha = 0.22f))
+                                        .border(1.dp, dueColor.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = row.dueLabel,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = dueColor,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                         if (row.detail.isNotEmpty()) {
                             Text(text = row.detail, fontSize = 12.sp, color = subtextColor, maxLines = 1)
@@ -2765,6 +2916,7 @@ fun FamilyListsScreen(
 
     val visibleTodos = todos.visibleTasks()
     val visibleGroceries = groceries.visibleGroceries()
+    val today = LocalDate.now().toString()
 
     Column(
         modifier = Modifier
@@ -2788,7 +2940,13 @@ fun FamilyListsScreen(
                     .fillMaxHeight(),
                 title = stringResource(R.string.lists_tasks_title),
                 subtitle = pluralStringResource(R.plurals.tasks_pending, visibleTodos.count { !it.completed }, visibleTodos.count { !it.completed }),
-                rows = visibleTodos.map { ListRowData(it.id, it.text, it.completed, it.assignee, subtextColor) },
+                rows = visibleTodos.map {
+                    ListRowData(
+                        it.id, it.text, it.completed, it.assignee, subtextColor,
+                        dueLabel = it.dueDate?.let { d -> formatDueDate(d) },
+                        overdue = it.isOverdue(today)
+                    )
+                },
                 columnFocused = focusedColumn == 0,
                 focusedIndex = focusedTaskIndex,
                 focusedActionIndex = focusedActionIndex,

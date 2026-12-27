@@ -375,13 +375,14 @@ class MainActivity : ComponentActivity() {
                 calendarChoiceIndex = calendarChoiceIndexState.intValue,
                 calendarChoiceActionIndex = calendarChoiceActionIndexState.intValue,
                 calendarChoiceEvents = calendarChoiceEvents(),
+                calendarChoiceTasks = calendarChoiceTasks(),
                 onCalendarAction = { index, actionIndex -> executeCalendarChoice(index, actionIndex) },
                 onDismissCalendarChoice = { calendarChoiceDateState.value = null },
                 entryForm = entryFormState.value,
                 taskWhoOptions = optionsState.value.who,
                 groceryTypeOptions = optionsState.value.groceryTypes,
                 eventTypeOptions = optionsState.value.eventTypes,
-                onSubmitEntry = { text, option, repeat, time -> submitEntry(text, option, repeat, time) },
+                onSubmitEntry = { text, option, repeat, time, due -> submitEntry(text, option, repeat, time, due) },
                 onCancelEntry = { entryFormState.value = null },
                 notionSettings = notionSettingsState.value,
                 onOpenNotionSettings = { openNotionSettings() },
@@ -509,6 +510,11 @@ class MainActivity : ComponentActivity() {
         return eventsListState.orderedForDay(date)
     }
 
+    private fun calendarChoiceTasks(): List<FamilyTask> {
+        val date = calendarChoiceDateState.value ?: return emptyList()
+        return todosListState.dueOn(date)
+    }
+
     private fun openCalendarChoice(dateStr: String) {
         val hasEvents = eventsListState.any { it.occursOn(dateStr) }
         calendarChoiceIndexState.intValue = if (hasEvents) 0 else -2
@@ -554,7 +560,10 @@ class MainActivity : ComponentActivity() {
 
     private fun editTask(visibleIndex: Int) {
         val item = todosListState.visibleTasks().getOrNull(visibleIndex) ?: return
-        entryFormState.value = EntryForm(EntryKind.TASK, item.id, item.text, item.assignee)
+        entryFormState.value = EntryForm(
+            EntryKind.TASK, item.id, item.text, item.assignee,
+            initialDueDate = item.dueDate
+        )
     }
 
     private fun editGrocery(visibleIndex: Int) {
@@ -562,10 +571,11 @@ class MainActivity : ComponentActivity() {
         entryFormState.value = EntryForm(EntryKind.GROCERY, item.id, item.text, item.category)
     }
 
-    private fun submitEntry(text: String, option: String, repeat: Boolean, time: String?) {
+    private fun submitEntry(text: String, option: String, repeat: Boolean, time: String?, dueDate: String?) {
         val form = entryFormState.value ?: return
         entryFormState.value = null
         val eventTime = normalizeEventTime(time)
+        val due = normalizeDueDate(dueDate)
         if (form.editId == null) {
             val mode = when (form.kind) {
                 EntryKind.TASK -> VoiceInputMode.AddTask
@@ -575,7 +585,7 @@ class MainActivity : ComponentActivity() {
                 EntryKind.SHOW -> VoiceInputMode.AddShow
                 EntryKind.WALLPAPER -> VoiceInputMode.SearchWallpaper
             }
-            addEntry(mode, text, option, repeat, eventTime)
+            addEntry(mode, text, option, repeat, eventTime, due)
             return
         }
         when (form.kind) {
@@ -589,7 +599,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             EntryKind.TASK -> {
-                lifecycleScope.launch { repository.updateTask(form.editId, text, option) }
+                lifecycleScope.launch { repository.updateTask(form.editId, text, option, due) }
             }
             EntryKind.GROCERY -> {
                 lifecycleScope.launch { repository.updateGrocery(form.editId, text, option) }
@@ -612,11 +622,11 @@ class MainActivity : ComponentActivity() {
             .apply()
     }
 
-    private fun addEntry(mode: VoiceInputMode, text: String, option: String = "", repeat: Boolean = false, time: String? = null) {
+    private fun addEntry(mode: VoiceInputMode, text: String, option: String = "", repeat: Boolean = false, time: String? = null, dueDate: String? = null) {
         when (mode) {
             is VoiceInputMode.AddTask -> {
                 taskIndexState.intValue = 0
-                lifecycleScope.launch { repository.addTask(text, option) }
+                lifecycleScope.launch { repository.addTask(text, option, dueDate) }
             }
             is VoiceInputMode.AddGrocery -> {
                 groceryIndexState.intValue = 0

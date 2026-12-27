@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,8 +74,10 @@ import com.familyboard.phone.ui.common.FormSheet
 import com.familyboard.phone.ui.common.OptionChips
 import com.familyboard.phone.ui.common.SectionTopBar
 import com.familyboard.tv.data.CalendarEvent
+import com.familyboard.tv.data.FamilyTask
+import com.familyboard.tv.data.dayHasAnything
+import com.familyboard.tv.data.dueOn
 import com.familyboard.tv.data.localizedDateFormat
-import com.familyboard.tv.data.occursOn
 import com.familyboard.tv.data.orderedForDay
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -88,6 +91,7 @@ import java.util.Locale
 fun CalendarScreen(sync: SyncViewModel, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val viewModel: CalendarViewModel = viewModel()
     val events by viewModel.events.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val month by viewModel.month.collectAsStateWithLifecycle()
     val selected by viewModel.selectedDate.collectAsStateWithLifecycle()
     val options by viewModel.options.collectAsStateWithLifecycle()
@@ -116,6 +120,7 @@ fun CalendarScreen(sync: SyncViewModel, onOpenSettings: () -> Unit, modifier: Mo
             state = rememberPullToRefreshState()
         ) {
             val dayEvents = events.orderedForDay(selected.toString())
+            val dayTasks = tasks.dueOn(selected.toString())
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 96.dp)
@@ -126,6 +131,7 @@ fun CalendarScreen(sync: SyncViewModel, onOpenSettings: () -> Unit, modifier: Mo
                         today = today,
                         selected = selected,
                         events = events,
+                        tasks = tasks,
                         onSelectDay = viewModel::selectDay,
                         onPreviousMonth = viewModel::previousMonth,
                         onNextMonth = viewModel::nextMonth,
@@ -135,7 +141,7 @@ fun CalendarScreen(sync: SyncViewModel, onOpenSettings: () -> Unit, modifier: Mo
                 item(key = "day-header") {
                     DayHeader(selected)
                 }
-                if (dayEvents.isEmpty()) {
+                if (dayEvents.isEmpty() && dayTasks.isEmpty()) {
                     item(key = "empty") {
                         EmptyState(
                             modifier = Modifier
@@ -166,6 +172,9 @@ fun CalendarScreen(sync: SyncViewModel, onOpenSettings: () -> Unit, modifier: Mo
                             },
                             onDelete = { viewModel.delete(event.id) }
                         )
+                    }
+                    items(dayTasks, key = { it.id }) { task ->
+                        TaskDayCard(task)
                     }
                 }
             }
@@ -217,6 +226,7 @@ private fun MonthSection(
     today: LocalDate,
     selected: LocalDate,
     events: List<CalendarEvent>,
+    tasks: List<FamilyTask>,
     onSelectDay: (LocalDate) -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
@@ -278,7 +288,7 @@ private fun MonthSection(
                         date = date,
                         isToday = date == today,
                         isSelected = date == selected,
-                        hasEvents = date != null && events.any { it.occursOn(date.toString()) },
+                        hasEvents = date != null && dayHasAnything(events, tasks, date.toString()),
                         onClick = { date?.let(onSelectDay) }
                     )
                 }
@@ -409,6 +419,46 @@ private fun EventCard(event: CalendarEvent, onEdit: () -> Unit, onDelete: () -> 
             }
             IconButton(onDelete) {
                 Icon(Icons.Rounded.Delete, stringResource(R.string.cd_delete_event))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskDayCard(task: FamilyTask) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = task.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (task.completed) FontWeight.Normal else FontWeight.Medium,
+                    color = if (task.completed) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                    textDecoration = if (task.completed) TextDecoration.LineThrough else null
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.task_kind_chip),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
             }
         }
     }

@@ -22,7 +22,7 @@ class FamilyRepository(
 
     fun tasks(): Flow<List<FamilyTask>> =
         db.taskDao().observeAll().map { rows ->
-            rows.map { FamilyTask(it.id, it.text, it.assignee.orEmpty(), it.completed, it.completedAt) }
+            rows.map { FamilyTask(it.id, it.text, it.assignee.orEmpty(), it.completed, it.completedAt, it.dueDate) }
         }
 
     fun groceries(): Flow<List<GroceryItem>> =
@@ -38,15 +38,26 @@ class FamilyRepository(
     fun watch(isShow: Boolean): Flow<List<WatchItem>> =
         db.watchDao().observeAll(isShow).map { rows -> rows.map { it.toModel() } }
 
-    suspend fun addTask(text: String, assignee: String) = mutate {
+    suspend fun addTask(text: String, assignee: String, dueDate: String? = null) = mutate {
         db.taskDao().upsert(
-            TaskEntity(newLocalId(), text, assignee, completed = false, completedAt = null, dirty = true, deleted = false)
+            TaskEntity(
+                newLocalId(), text, assignee, completed = false, completedAt = null,
+                dueDate = dueDate?.trim()?.takeIf { it.isNotEmpty() },
+                dirty = true, deleted = false
+            )
         )
     }
 
-    suspend fun updateTask(id: String, text: String, assignee: String) = mutate {
+    suspend fun updateTask(id: String, text: String, assignee: String, dueDate: String? = null) = mutate {
         val row = db.taskDao().byId(id) ?: return@mutate
-        db.taskDao().upsert(row.copy(text = text, assignee = assignee, dirty = true))
+        db.taskDao().upsert(
+            row.copy(
+                text = text,
+                assignee = assignee,
+                dueDate = dueDate?.trim()?.takeIf { it.isNotEmpty() },
+                dirty = true
+            )
+        )
     }
 
     suspend fun setTaskCompleted(id: String, completed: Boolean) = mutate {
@@ -186,7 +197,7 @@ class FamilyRepository(
     private suspend fun mergeAll(data: FamilyData) {
         data.todos?.let { remote ->
             val remoteEntities = remote.map {
-                TaskEntity(it.id, it.text, it.assignee, it.completed, it.completedAt, dirty = false, deleted = false)
+                TaskEntity(it.id, it.text, it.assignee, it.completed, it.completedAt, it.dueDate, dirty = false, deleted = false)
             }
             val result = SyncMerge.merge(remoteEntities, db.taskDao().all(), { it.id }) { it.dirty }
             val ids = result.rows.map { it.id }
@@ -244,11 +255,11 @@ class FamilyRepository(
                 row.deleted && row.id.startsWith("local_") -> db.taskDao().delete(row.id)
                 row.deleted -> if (notion.archivePage(row.id, token)) db.taskDao().delete(row.id)
                 row.id.startsWith("local_") -> {
-                    val newId = notion.createTask(row.text, row.assignee, token)
+                    val newId = notion.createTask(row.text, row.assignee, row.dueDate, token)
                     if (newId != null) db.taskDao().rename(row.id, newId)
                 }
                 else -> {
-                    val ok = notion.updateTask(row.id, row.text, row.assignee, token) &&
+                    val ok = notion.updateTask(row.id, row.text, row.assignee, row.dueDate, token) &&
                         notion.updateTaskStatus(row.id, row.completed, token)
                     if (ok) db.taskDao().clearDirty(row.id)
                 }

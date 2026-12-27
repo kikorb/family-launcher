@@ -7,8 +7,8 @@ interface NotionApi {
     suspend fun searchPages(token: String): List<NotionDatabase>
     suspend fun createDatabase(parentPageId: String, name: String, kind: DatabaseKind?, token: String): String
     suspend fun fetchAllFamilyData(token: String): FamilyData
-    suspend fun createTask(text: String, who: String?, token: String): String?
-    suspend fun updateTask(pageId: String, text: String, who: String?, token: String): Boolean
+    suspend fun createTask(text: String, who: String?, dueDate: String?, token: String): String?
+    suspend fun updateTask(pageId: String, text: String, who: String?, dueDate: String?, token: String): Boolean
     suspend fun updateTaskStatus(pageId: String, isDone: Boolean, token: String): Boolean
     suspend fun createGrocery(text: String, type: String?, token: String): String?
     suspend fun updateGrocery(pageId: String, text: String, type: String?, token: String): Boolean

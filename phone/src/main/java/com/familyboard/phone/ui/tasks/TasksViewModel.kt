@@ -34,12 +34,12 @@ class TasksViewModel @JvmOverloads constructor(
         .map { rows -> TasksUiState(loading = false, tasks = rows.visibleTasks()) }
         .stateIn(effectiveScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
 
-    fun add(text: String, assignee: String) = mutate {
-        app.repository.addTask(text.trim(), assignee.trim())
+    fun add(text: String, assignee: String, dueDate: String? = null) = mutate {
+        app.repository.addTask(text.trim(), assignee.trim(), dueDate?.trim()?.takeIf { it.isNotEmpty() })
     }
 
-    fun update(id: String, text: String, assignee: String) = mutate {
-        app.repository.updateTask(id, text.trim(), assignee.trim())
+    fun update(id: String, text: String, assignee: String, dueDate: String? = null) = mutate {
+        app.repository.updateTask(id, text.trim(), assignee.trim(), dueDate?.trim()?.takeIf { it.isNotEmpty() })
     }
 
     fun setCompleted(id: String, completed: Boolean) = mutate {

@@ -2,6 +2,7 @@ package com.familyboard.tv.data
 
 import android.graphics.Bitmap
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 data class CalendarEvent(
@@ -19,7 +20,8 @@ data class FamilyTask(
     val text: String,
     val assignee: String,
     val completed: Boolean,
-    val completedAt: Long? = null
+    val completedAt: Long? = null,
+    val dueDate: String? = null
 )
 
 data class GroceryItem(
@@ -34,6 +36,14 @@ private const val SEVEN_DAYS_MS = 7L * 24L * 60L * 60L * 1000L
 
 fun List<FamilyTask>.visibleTasks(now: Long = System.currentTimeMillis()): List<FamilyTask> =
     filter { !it.completed || it.completedAt == null || now - it.completedAt < SEVEN_DAYS_MS }
+
+fun List<FamilyTask>.dueOn(dateStr: String): List<FamilyTask> = filter { it.dueDate == dateStr }
+
+fun dayHasAnything(events: List<CalendarEvent>, tasks: List<FamilyTask>, dateStr: String): Boolean =
+    events.any { it.occursOn(dateStr) } || tasks.any { it.dueDate == dateStr }
+
+fun FamilyTask.isOverdue(today: String): Boolean =
+    !completed && dueDate != null && dueDate < today
 
 fun List<GroceryItem>.visibleGroceries(now: Long = System.currentTimeMillis()): List<GroceryItem> =
     filter { !it.completed || it.completedAt == null || now - it.completedAt < SEVEN_DAYS_MS }
@@ -69,6 +79,28 @@ fun normalizeEventTime(raw: String?): String? {
     if (hour > 23 || minute > 59) return null
     return "%02d:%02d".format(hour, minute)
 }
+
+private val dueDatePatterns = listOf(
+    DateTimeFormatter.ofPattern("yyyy-MM-dd"),
+    DateTimeFormatter.ofPattern("d/M/yyyy"),
+    DateTimeFormatter.ofPattern("d/M/yy")
+)
+
+fun normalizeDueDate(raw: String?): String? {
+    val trimmed = raw?.trim() ?: return null
+    if (trimmed.isEmpty()) return null
+    dueDatePatterns.forEach { pattern ->
+        runCatching { return LocalDate.parse(trimmed, pattern).toString() }
+    }
+    return null
+}
+
+fun formatDueDate(dateStr: String, locale: Locale = Locale.getDefault()): String =
+    runCatching {
+        LocalDate.parse(dateStr)
+            .format(DateTimeFormatter.ofPattern(localizedDateFormat("d 'de' MMMM"), locale))
+            .replaceFirstChar { it.uppercase(locale) }
+    }.getOrDefault(dateStr)
 
 fun eventMinutes(time: String?): Int? {
     val normalized = normalizeEventTime(time) ?: return null

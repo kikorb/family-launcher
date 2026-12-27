@@ -15,6 +15,7 @@ fun databaseSchema(kind: DatabaseKind): JSONObject = when (kind) {
         .put("Qué", titleSchema())
         .put("Status", JSONObject().put("status", JSONObject()))
         .put("Quién", JSONObject().put("select", JSONObject()))
+        .put("Fecha límite", JSONObject().put("date", JSONObject()))
     DatabaseKind.SHOPPING -> JSONObject()
         .put("Name", titleSchema())
         .put("Purchased", JSONObject().put("checkbox", JSONObject()))

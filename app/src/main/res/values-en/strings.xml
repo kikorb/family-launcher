@@ -47,6 +47,7 @@
     <string name="calendar_choice_hint">◀ ▶ change the action · ▲ ▼ change the row · Back closes</string>
     <string name="calendar_choice_type">⌨ Type</string>
     <string name="calendar_repeats">↻ every year</string>
+    <string name="calendar_task_chip">Task</string>
 
     <!-- Day labels / event lines -->
     <string name="day_today">Today</string>
@@ -111,6 +112,8 @@
     <string name="entry_event_new">New event: %1$s</string>
     <string name="entry_placeholder">Type here…</string>
     <string name="entry_time_label">Time (optional)</string>
+    <string name="entry_due_label">Due date (optional)</string>
+    <string name="entry_due_placeholder">YYYY-MM-DD</string>
     <string name="entry_option_unassigned">Unassigned</string>
     <string name="entry_repeat_yearly">↻ Repeat every year</string>
     <string name="entry_save">✓ Save</string>

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.familyboard.phone.FamilyBoardApp
 import com.familyboard.tv.data.CalendarEvent
+import com.familyboard.tv.data.FamilyTask
 import com.familyboard.tv.data.NotionOptions
 import com.familyboard.tv.data.normalizeEventTime
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,9 @@ class CalendarViewModel @JvmOverloads constructor(
     val options: StateFlow<NotionOptions> = app.sync.options
 
     val events: StateFlow<List<CalendarEvent>> = app.repository.events()
+        .stateIn(effectiveScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val tasks: StateFlow<List<FamilyTask>> = app.repository.tasks()
         .stateIn(effectiveScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _month = MutableStateFlow(YearMonth.now())

@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -69,6 +70,20 @@ class TasksViewModelTest {
         viewModel.delete(id)
         viewModel.state.first { it.tasks.isEmpty() }
         assertTrue(viewModel.state.value.tasks.isEmpty())
+    }
+
+    @Test
+    fun `due date travels through add and update`() = runBlocking {
+        val viewModel = TasksViewModel(app, scope = vmScope)
+        viewModel.add("lavar el coche", "Papa", "2026-12-28")
+        viewModel.state.first { state -> synced(state.tasks) }
+        val task = viewModel.state.value.tasks.single()
+        assertEquals("2026-12-28", task.dueDate)
+        assertEquals("2026-12-28", app.fake.tasks[task.id]?.dueDate)
+        viewModel.update(task.id, "lavar el coche", "Papa", null)
+        viewModel.state.first { it.tasks.single().dueDate == null }
+        assertNull(viewModel.state.value.tasks.single().dueDate)
+        assertNull(app.fake.tasks[task.id]?.dueDate)
     }
 
     private fun synced(tasks: List<FamilyTask>) =
