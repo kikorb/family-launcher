@@ -6,15 +6,15 @@ plugins {
 
 android {
     namespace = "com.familyboard.phone"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.familyboard.phone"
         minSdk = 28
-        targetSdk = 34
+        targetSdk = 36
         resourceConfigurations += listOf("es", "en")
-        versionCode = 8
-        versionName = "1.5.0"
+        versionCode = 9
+        versionName = "1.5.1"
     }
 
     signingConfigs {
@@ -82,6 +82,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core:1.6.1")
 }

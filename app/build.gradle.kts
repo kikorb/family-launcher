@@ -9,16 +9,16 @@ plugins {
 
 android {
     namespace = "com.familyboard.tv"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.familyboard.tv"
         minSdk = 28
-        targetSdk = 34
+        targetSdk = 36
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         resourceConfigurations += listOf("es", "en")
-        versionCode = 5
-        versionName = "1.5.0"
+        versionCode = 6
+        versionName = "1.5.1"
 
         buildConfigField("String", "PERSONAL_NOTION_TOKEN", "\"${secret("PERSONAL_NOTION")}\"")
         buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY")}\"")
@@ -93,7 +93,7 @@ dependencies {
     implementation("org.json:json:20240303")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 
