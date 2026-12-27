@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -83,7 +84,13 @@ class TasksViewModelTest {
         viewModel.update(task.id, "lavar el coche", "Papa", null)
         viewModel.state.first { it.tasks.single().dueDate == null }
         assertNull(viewModel.state.value.tasks.single().dueDate)
+        awaitFakeDueDate(task.id, null)
         assertNull(app.fake.tasks[task.id]?.dueDate)
+    }
+
+    private suspend fun awaitFakeDueDate(id: String, expected: String?) {
+        var attempts = 0
+        while (app.fake.tasks[id]?.dueDate != expected && attempts++ < 400) delay(5)
     }
 
     private fun synced(tasks: List<FamilyTask>) =
