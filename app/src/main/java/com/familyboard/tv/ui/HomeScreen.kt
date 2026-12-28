@@ -578,7 +578,7 @@ private fun formatDate(dateStr: String): String = try {
 }
 
 @Composable
-private fun OverlayButton(
+internal fun OverlayButton(
     label: String,
     focused: Boolean,
     isDarkMode: Boolean,

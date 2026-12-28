@@ -17,10 +17,9 @@ android {
         targetSdk = 36
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         resourceConfigurations += listOf("es", "en")
-        versionCode = 6
-        versionName = "1.5.1"
+        versionCode = 7
+        versionName = "1.6.0"
 
-        buildConfigField("String", "PERSONAL_NOTION_TOKEN", "\"${secret("PERSONAL_NOTION")}\"")
         buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY")}\"")
         buildConfigField("String", "WATCHMODE_API_KEY", "\"${secret("WATCHMODE_API_KEY")}\"")
     }
@@ -106,12 +105,6 @@ baselineProfile {
 
 tasks.named("preBuild") {
     doFirst {
-        if (secret("PERSONAL_NOTION").isBlank()) {
-            throw GradleException(
-                "PERSONAL_NOTION is not set. Add it to .env or export your Notion integration " +
-                    "token before building, e.g. PERSONAL_NOTION=ntn_xxx (see README)."
-            )
-        }
         if (secret("TMDB_API_KEY").isBlank()) {
             throw GradleException(
                 "TMDB_API_KEY is not set. Add it to .env or create a free key at " +

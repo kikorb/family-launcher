@@ -96,6 +96,32 @@
         <item quantity="other">%d wallpapers</item>
     </plurals>
 
+    <!-- Onboarding -->
+    <string name="onboarding_title">🔗 Connect your Notion</string>
+    <string name="onboarding_intro">Family Board brings no data: paste your family\'s Notion integration token and discover its databases.</string>
+    <string name="onboarding_token_hint">ntn_…</string>
+    <string name="onboarding_connect">Connect</string>
+    <string name="onboarding_discovering">Looking up your databases…</string>
+    <string name="onboarding_retry">Retry</string>
+    <string name="onboarding_error">Couldn\'t connect to Notion. Check the token and try again.</string>
+    <string name="onboarding_mapping_title">Which database does each list use?</string>
+    <string name="onboarding_mapping_help">▲ ▼ move between rows · ◀ ▶ (or OK) change each list\'s database</string>
+    <string name="onboarding_unassigned">Unassigned</string>
+    <string name="onboarding_create_entry">Create…</string>
+    <string name="onboarding_page_label">Parent page</string>
+    <string name="onboarding_no_page">Don\'t create</string>
+    <string name="onboarding_create_help">Lists without a database will be created inside the page you pick.</string>
+    <string name="onboarding_create_bases">Create databases</string>
+    <string name="onboarding_creating">Creating databases…</string>
+    <string name="onboarding_create_error">Couldn\'t create the databases. Try again.</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_saved_token_note">You already have a saved token</string>
+    <string name="onboarding_kind_calendar">Calendar</string>
+    <string name="onboarding_kind_todos">Tasks</string>
+    <string name="onboarding_kind_shopping">Shopping</string>
+    <string name="onboarding_kind_movies">Movies</string>
+    <string name="onboarding_kind_shows">Shows</string>
+
     <!-- Entry forms -->
     <string name="entry_option_who">Who</string>
     <string name="entry_option_type">Type</string>
