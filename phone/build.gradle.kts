@@ -24,6 +24,12 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        create("upload") {
+            storeFile = rootProject.file("keystore/upload.keystore")
+            storePassword = "familyboard"
+            keyAlias = "upload"
+            keyPassword = "familyboard"
+        }
     }
 
     buildTypes {
@@ -31,6 +37,13 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("local")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        create("play") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("upload")
+            matchingFallbacks += "release"
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
