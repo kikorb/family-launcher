@@ -75,6 +75,10 @@ git tag v1.3.0 && git push origin v1.3.0
 
 The build needs two secrets, set once as repository secrets (they are compiled into the APK via `BuildConfig`): `TMDB_API_KEY` and `WATCHMODE_API_KEY`. Locally they come from the git-ignored `.env`. `PERSONAL_NOTION` is no longer read by any build; the repository secret can stay or go.
 
+## Play Store
+
+Two listings share the brand: `com.familyboard.tv` and `com.familyboard.phone`. The release build type stays signed with the committed `keystore/debug.keystore` so GitHub Release APKs keep updating existing installs; the Play Store builds use the `play` build type (`bundlePlay` / `assemblePlay`), signed with `keystore/upload.keystore` (the upload key: Play App Signing re-signs with its own key afterwards). Store copy, assets checklist and data-safety answers live in `play-store/listing.md`; the privacy policy is `docs/privacy.html`, published via GitHub Pages from the `docs/` folder.
+
 ## Baseline profile
 
 The `:baselineprofile` module (androidx.baselineprofile plugin 1.3.4) generates `app/src/main/generated/baselineProfiles/baseline-prof.txt` and `startup-prof.txt`, which AGP compiles into `assets/dexopt/baseline.prof` in the release APK so ART precompiles the startup and first-render paths instead of JIT-ing them on the TV. The committed profile was generated headless on a Gradle Managed Device (Pixel 6, API 34). It captures cold start plus the first remote navigation (DPAD right ×8, then down), i.e. the home screen, the dock and the calendar strip.
