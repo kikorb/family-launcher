@@ -105,11 +105,11 @@
     <string name="onboarding_retry">Reintentar</string>
     <string name="onboarding_error">No se pudo conectar con Notion. Revisa el token e inténtalo de nuevo.</string>
     <string name="onboarding_mapping_title">¿Qué base usa cada lista?</string>
-    <string name="onboarding_mapping_help">▲ ▼ cambian de fila · ◀ ▶ (u OK) cambia la base de cada lista</string>
+    <string name="onboarding_mapping_help">▲ ▼ cambian de fila · ◀ ▶ cambian la base de cada lista</string>
     <string name="onboarding_unassigned">Sin asignar</string>
     <string name="onboarding_create_entry">Crear…</string>
     <string name="onboarding_page_label">Página padre</string>
-    <string name="onboarding_no_page">No crear</string>
+    <string name="onboarding_no_page">Sin página</string>
     <string name="onboarding_create_help">Las listas sin base se crearán dentro de la página que elijas.</string>
     <string name="onboarding_create_bases">Crear bases</string>
     <string name="onboarding_creating">Creando bases…</string>

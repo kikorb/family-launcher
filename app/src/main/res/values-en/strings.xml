@@ -105,11 +105,11 @@
     <string name="onboarding_retry">Retry</string>
     <string name="onboarding_error">Couldn\'t connect to Notion. Check the token and try again.</string>
     <string name="onboarding_mapping_title">Which database does each list use?</string>
-    <string name="onboarding_mapping_help">▲ ▼ move between rows · ◀ ▶ (or OK) change each list\'s database</string>
+    <string name="onboarding_mapping_help">▲ ▼ move between rows · ◀ ▶ change each list\'s database</string>
     <string name="onboarding_unassigned">Unassigned</string>
     <string name="onboarding_create_entry">Create…</string>
     <string name="onboarding_page_label">Parent page</string>
-    <string name="onboarding_no_page">Don\'t create</string>
+    <string name="onboarding_no_page">No page</string>
     <string name="onboarding_create_help">Lists without a database will be created inside the page you pick.</string>
     <string name="onboarding_create_bases">Create databases</string>
     <string name="onboarding_creating">Creating databases…</string>
