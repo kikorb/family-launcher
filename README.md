@@ -17,7 +17,7 @@ There is also a **phone companion app** (`:phone`) for adding to the same lists 
 
 ## Notion setup
 
-Create a Notion integration, share three databases with it, and export its token before building. **The token is never stored in this repo.**
+**First launch brings your own Notion.** Nothing is baked into the APK: on first launch the TV app walks you through connecting your own Notion integration. Paste your integration token, then map each list to a database (the app suggests matches by name, e.g. *Calendario*, *Tareas*, *Compra*, *Películas*, *Series*, and a list left without a match shows *Sin asignar*). If some lists still have no database, a parent-page row appears: pick one of the pages shared with your integration and press **Crear bases** and the app creates the missing databases inside that page, carrying the schema the app writes to. The token and the five database ids are stored per install in the app's preferences, so a friend who sideloades the APK sees their own data, not the author's. Ajustes keeps the manual token field and the five database-id fields for later tweaks.
 
 | Database | Properties used |
 | --- | --- |
@@ -28,19 +28,18 @@ Create a Notion integration, share three databases with it, and export its token
 
 Film and show metadata comes from [TMDB](https://www.themoviedb.org/) (IMDb and FilmAffinity have no usable public API). Create a free key at themoviedb.org/settings/api.
 
-The database IDs are constants in `core/src/main/java/com/familyboard/tv/data/NotionConfig.kt`. Replace them with yours. Select options are read from the databases at runtime and cached, so adding a person or a type in Notion makes it available on the TV.
+The database ids are per install (preferences); `NotionDbIds.DEFAULT` in `core/src/main/java/com/familyboard/tv/data/NotionConfig.kt` is only a fallback constant. Select options are read from the databases at runtime and cached, so adding a person or a type in Notion makes it available on the TV.
 
 ## Build
 
 Requires JDK 17 and the Android SDK.
 
 ```bash
-export PERSONAL_NOTION=ntn_your_integration_token
 export TMDB_API_KEY=your_tmdb_v3_api_key
 ./gradlew assembleRelease
 ```
 
-The build fails with a clear message if either variable is missing. Both secrets are compiled into the APK (`BuildConfig`), so do not publish built APKs.
+The build fails with a clear message if `TMDB_API_KEY` is missing. It is compiled into the APK (`BuildConfig`), so do not publish built APKs. The Notion token is no longer a build-time input: both apps take it from their own preferences on first launch.
 
 The release build is signed with the committed `keystore/debug.keystore`, so every build (your machine and CI) shares one signature and updates install over each other. Use the release build, not debug: a debuggable build runs several times slower on a Chromecast.
 
@@ -74,7 +73,7 @@ To cut a release, bump `versionCode` and `versionName` in `app/build.gradle.kts`
 git tag v1.3.0 && git push origin v1.3.0
 ```
 
-The build needs three secrets, set once as repository secrets (they are compiled into the APK via `BuildConfig`): `PERSONAL_NOTION`, `TMDB_API_KEY` and `WATCHMODE_API_KEY`. Locally they come from the git-ignored `.env`.
+The build needs two secrets, set once as repository secrets (they are compiled into the APK via `BuildConfig`): `TMDB_API_KEY` and `WATCHMODE_API_KEY`. Locally they come from the git-ignored `.env`. `PERSONAL_NOTION` is no longer read by any build; the repository secret can stay or go.
 
 ## Baseline profile
 
@@ -125,7 +124,7 @@ This is meant for a private home TV: the app does not check image licences, so d
 
 ## Ambient screensaver
 
-The app draws its own screensaver instead of using the Google TV system daydream. After **5 minutes** with no key press (`ScreensaverIdle.IDLE_THRESHOLD_MS` in `data/Screensaver.kt`) it fades in over the home screen. The idle timer only fires when nothing is open: no edit form, city picker, wallpaper search, dice, calendar choice, voice input, wallpaper edit mode, and no sync running.
+The app draws its own screensaver instead of using the Google TV system daydream. After **5 minutes** with no key press (`ScreensaverIdle.IDLE_THRESHOLD_MS` in `data/Screensaver.kt`) it fades in over the home screen. The idle timer only fires when nothing is open: no edit form, onboarding, city picker, wallpaper search, dice, calendar choice, voice input, wallpaper edit mode, and no sync running.
 
 The screensaver is a slideshow of **all wallpapers** (the built-in Fedora ones plus everything you downloaded), one per **30 seconds** (`SLIDESHOW_INTERVAL_MS` in `MainActivity.kt`), crossfading over 1.8 s. It starts on whatever wallpaper is currently set, then cycles. Decoding goes through Coil's memory cache and the downloaded files are already downscaled to 1920 px wide at download time, so at most two wallpaper bitmaps are resident at once.
 

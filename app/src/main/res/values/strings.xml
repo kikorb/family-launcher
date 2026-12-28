@@ -96,6 +96,32 @@
         <item quantity="other">%d fondos</item>
     </plurals>
 
+    <!-- Onboarding -->
+    <string name="onboarding_title">🔗 Conectar tu Notion</string>
+    <string name="onboarding_intro">Family Board no trae datos: pega el token de la integración de Notion de tu familia y descubre sus bases.</string>
+    <string name="onboarding_token_hint">ntn_…</string>
+    <string name="onboarding_connect">Conectar</string>
+    <string name="onboarding_discovering">Buscando tus bases de datos…</string>
+    <string name="onboarding_retry">Reintentar</string>
+    <string name="onboarding_error">No se pudo conectar con Notion. Revisa el token e inténtalo de nuevo.</string>
+    <string name="onboarding_mapping_title">¿Qué base usa cada lista?</string>
+    <string name="onboarding_mapping_help">▲ ▼ cambian de fila · ◀ ▶ (u OK) cambia la base de cada lista</string>
+    <string name="onboarding_unassigned">Sin asignar</string>
+    <string name="onboarding_create_entry">Crear…</string>
+    <string name="onboarding_page_label">Página padre</string>
+    <string name="onboarding_no_page">No crear</string>
+    <string name="onboarding_create_help">Las listas sin base se crearán dentro de la página que elijas.</string>
+    <string name="onboarding_create_bases">Crear bases</string>
+    <string name="onboarding_creating">Creando bases…</string>
+    <string name="onboarding_create_error">No se pudieron crear las bases de datos. Inténtalo de nuevo.</string>
+    <string name="onboarding_continue">Continuar</string>
+    <string name="onboarding_saved_token_note">Ya tienes un token guardado</string>
+    <string name="onboarding_kind_calendar">Calendario</string>
+    <string name="onboarding_kind_todos">Tareas</string>
+    <string name="onboarding_kind_shopping">Compra</string>
+    <string name="onboarding_kind_movies">Películas</string>
+    <string name="onboarding_kind_shows">Series</string>
+
     <!-- Entry forms -->
     <string name="entry_option_who">Quién</string>
     <string name="entry_option_type">Tipo</string>

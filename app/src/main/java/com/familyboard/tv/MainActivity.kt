@@ -29,6 +29,9 @@ import com.familyboard.tv.ui.SearchUi
 import com.familyboard.tv.ui.WatchActions
 import com.familyboard.tv.ui.WatchState
 import com.familyboard.tv.ui.VoiceInputMode
+import com.familyboard.tv.ui.onboarding.NotionOnboardingController
+import com.familyboard.tv.ui.onboarding.NotionOnboardingOverlay
+import com.familyboard.tv.ui.onboarding.OnboardingUiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -151,7 +154,35 @@ class MainActivity : ComponentActivity() {
     private lateinit var repository: FamilyRepository
 
     private fun notionToken(): String =
-        prefs.getString("notion_token", null)?.trim()?.takeIf { it.isNotEmpty() } ?: BuildConfig.PERSONAL_NOTION_TOKEN
+        prefs.getString("notion_token", null)?.trim().orEmpty()
+
+    private val onboardingController: NotionOnboardingController by lazy {
+        NotionOnboardingController(
+            api = notion,
+            prefs = prefs,
+            scope = lifecycleScope,
+            kindNames = DatabaseKind.entries.associateWith { kind ->
+                getString(
+                    when (kind) {
+                        DatabaseKind.CALENDAR -> R.string.onboarding_kind_calendar
+                        DatabaseKind.TODOS -> R.string.onboarding_kind_todos
+                        DatabaseKind.SHOPPING -> R.string.onboarding_kind_shopping
+                        DatabaseKind.MOVIES -> R.string.onboarding_kind_movies
+                        DatabaseKind.SHOWS -> R.string.onboarding_kind_shows
+                    }
+                )
+            },
+            onCompleted = { selections ->
+                notion.dbIds = selections
+                changeBadgeBaseline = false
+                syncJob?.cancel()
+                onboardingVisibleState.value = false
+                syncNow(force = true)
+            }
+        )
+    }
+    private val onboardingState = mutableStateOf<OnboardingUiState?>(null)
+    private val onboardingVisibleState = mutableStateOf(false)
 
     private val favoritePackagesState = mutableStateOf<List<String>>(emptyList())
     private val appsEditModeState = mutableStateOf(false)
@@ -170,7 +201,10 @@ class MainActivity : ComponentActivity() {
 
         isDarkModeState.value = prefs.getBoolean("dark", true)
         weatherCityState.value = WeatherCities.resolve(prefs.getString("weather_city", null))
-        notion.dbIds = NotionDbIds.fromPrefs(prefs)
+        notion.dbIds = NotionDbIds.fromPrefs(prefs, fallback = null)
+        val onboarded = onboardingController.isConfigured
+        onboardingVisibleState.value = !onboarded
+        if (!onboarded) onboardingState.value = onboardingController.state.value
         repository = FamilyRepository(FamilyDatabase.instance(this), notion, ::notionToken)
         val savedWallpaper = prefs.getString("wallpaper", null)?.replace("wallpaper_fedora43.png", "wallpaper_fedora43.jpg")
         if (savedWallpaper != null && allWallpapers.any { it.assetPath == savedWallpaper }) {
@@ -203,6 +237,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             LaunchedEffect(Unit) {
+                onboardingController.state.collect { state ->
+                    onboardingState.value = state
+                }
+            }
+
+            LaunchedEffect(Unit) {
                 restoreChangeBadge()
                 launch { repository.tasks().collect { todosListState.setAll(it) } }
                 launch { repository.groceries().collect { groceriesListState.setAll(it) } }
@@ -210,11 +250,11 @@ class MainActivity : ComponentActivity() {
                 launch { repository.watch(false).collect { moviesListState.setAll(it) } }
                 launch { repository.watch(true).collect { showsListState.setAll(it) } }
                 if (repository.hasData()) staleDataState.value = true
-                syncNow(force = true)
+                if (!onboardingVisibleState.value) syncNow(force = true)
                 while (true) {
                     syncJob?.join()
                     delay(if (lastSyncSucceeded) SYNC_SUCCESS_DELAY_MS else SYNC_FAILURE_DELAY_MS)
-                    syncNow(force = true)
+                    if (!onboardingVisibleState.value) syncNow(force = true)
                 }
             }
 
@@ -244,157 +284,171 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            HomeScreen(
-                installedApps = appsState.value,
-                dockApps = favorites,
-                favoritePackages = favoritePackagesState.value,
-                appsEditMode = appsEditModeState.value,
-                favoritesMessage = favoritesMessageState.value,
-                onToggleAppsEditMode = { toggleAppsEditMode() },
-                onToggleFavorite = { toggleFavorite(it) },
-                events = eventsListState,
-                todos = todosListState,
-                groceries = groceriesListState,
-                changeBadge = changeBadgeState.value,
-                onDismissChangeBadge = { dismissChangeBadge() },
-                weather = weatherState.value,
-                weatherCity = weatherCityState.value.name,
-                cityPickerOpen = cityPickerOpenState.value,
-                cityPickerIndex = cityPickerIndexState.intValue,
-                onCityPick = { index -> WeatherCities.all.getOrNull(index)?.let { setWeatherCity(it) } },
-                onDismissCityPicker = { cityPickerOpenState.value = false },
-                onOpenCityPicker = { openCityPicker() },
-                staleData = staleDataState.value,
-                syncing = syncingState.value,
-                onSync = { syncNow(force = true) },
-                activeSection = activeSectionState.value,
-                onActiveSectionChange = {
-                    appsEditModeState.value = false
-                    monthOffsetState.intValue = 0
-                    when (it) {
-                        ActiveSection.CENTER -> {
-                            activeSectionState.value = it
-                            centerFocusState.value = CenterFocusArea.DOCK
+            val onboarding = if (onboardingVisibleState.value) onboardingState.value else null
+            if (onboarding != null) {
+                NotionOnboardingOverlay(
+                    state = onboarding,
+                    isDarkMode = isDarkModeState.value,
+                    onSetToken = { onboardingController.setToken(it) },
+                    onConnect = { onboardingController.connect() },
+                    onRetry = { onboardingController.retry() },
+                    onSelect = { kind, id -> onboardingController.select(kind, id) },
+                    onSelectPage = { onboardingController.selectPage(it) },
+                    onFinish = { onboardingController.finish() }
+                )
+            } else {
+                HomeScreen(
+                    installedApps = appsState.value,
+                    dockApps = favorites,
+                    favoritePackages = favoritePackagesState.value,
+                    appsEditMode = appsEditModeState.value,
+                    favoritesMessage = favoritesMessageState.value,
+                    onToggleAppsEditMode = { toggleAppsEditMode() },
+                    onToggleFavorite = { toggleFavorite(it) },
+                    events = eventsListState,
+                    todos = todosListState,
+                    groceries = groceriesListState,
+                    changeBadge = changeBadgeState.value,
+                    onDismissChangeBadge = { dismissChangeBadge() },
+                    weather = weatherState.value,
+                    weatherCity = weatherCityState.value.name,
+                    cityPickerOpen = cityPickerOpenState.value,
+                    cityPickerIndex = cityPickerIndexState.intValue,
+                    onCityPick = { index -> WeatherCities.all.getOrNull(index)?.let { setWeatherCity(it) } },
+                    onDismissCityPicker = { cityPickerOpenState.value = false },
+                    onOpenCityPicker = { openCityPicker() },
+                    staleData = staleDataState.value,
+                    syncing = syncingState.value,
+                    onSync = { syncNow(force = true) },
+                    activeSection = activeSectionState.value,
+                    onActiveSectionChange = {
+                        appsEditModeState.value = false
+                        monthOffsetState.intValue = 0
+                        when (it) {
+                            ActiveSection.CENTER -> {
+                                activeSectionState.value = it
+                                centerFocusState.value = CenterFocusArea.DOCK
+                            }
+                            ActiveSection.WATCH -> openWatch()
+                            ActiveSection.LISTS -> openLists()
+                            ActiveSection.SETTINGS -> {
+                                wallpapersEditModeState.value = false
+                                settingsIndexState.intValue = 0
+                                activeSectionState.value = it
+                            }
+                            ActiveSection.APPS -> {
+                                appsGridIndexState.intValue = 0
+                                activeSectionState.value = it
+                            }
+                            else -> activeSectionState.value = it
                         }
-                        ActiveSection.WATCH -> openWatch()
-                        ActiveSection.LISTS -> openLists()
-                        ActiveSection.SETTINGS -> {
-                            wallpapersEditModeState.value = false
-                            settingsIndexState.intValue = 0
-                            activeSectionState.value = it
-                        }
-                        ActiveSection.APPS -> {
-                            appsGridIndexState.intValue = 0
-                            activeSectionState.value = it
-                        }
-                        else -> activeSectionState.value = it
-                    }
-                },
-                centerFocus = centerFocusState.value,
-                onCenterFocusChange = { centerFocusState.value = it },
-                dockFocusedIndex = dockIndexState.intValue,
-                onDockIndexChange = { dockIndexState.intValue = it },
-                settingsFocusedIndex = settingsIndexState.intValue,
-                appsGridFocusedIndex = appsGridIndexState.intValue,
-                monthDayFocusedIndex = monthDayIndexState.intValue,
-                monthOffset = monthOffsetState.intValue,
-                onChangeMonth = { changeMonth(it, 1) },
-                listFocusedColumn = listColumnState.intValue,
-                taskFocusedIndex = taskIndexState.intValue,
-                groceryFocusedIndex = groceryIndexState.intValue,
-                isDarkMode = isDarkModeState.value,
-                onToggleDarkMode = { setDarkMode(!isDarkModeState.value) },
-                currentWallpaper = wallpaperState.value,
-                wallpapers = allWallpapers,
-                wallpapersEditMode = wallpapersEditModeState.value,
-                onWallpaperClick = { onWallpaperClicked(it) },
-                onToggleWallpapersEdit = { wallpapersEditModeState.value = !wallpapersEditModeState.value },
-                onSearchWallpapers = { entryFormState.value = EntryForm(EntryKind.WALLPAPER) },
-                onDictateWallpapers = { startVoice(VoiceInputMode.SearchWallpaper) },
-                wallpaperSearch = wallpaperSearchState.value,
-                wallpaperSearchIndex = wallpaperSearchIndexState.intValue,
-                onWallpaperPick = { pickWallpaperCell(it) },
-                onWallpaperDismiss = { closeWallpaperSearch() },
-                onLaunchApp = { pkg -> launchAppPackage(pkg) },
-                onToggleTask = { toggleTask(it) },
-                onToggleGrocery = { toggleGrocery(it) },
-                voiceInputMode = voiceInputModeState.value,
-                voiceListening = voiceListeningState.value,
-                onStartVoiceTask = { startVoice(VoiceInputMode.AddTask) },
-                onStartVoiceGrocery = { startVoice(VoiceInputMode.AddGrocery) },
-                onDismissVoice = {
-                    voiceInputModeState.value = VoiceInputMode.None
-                    voiceListeningState.value = false
-                },
-                onStartTextTask = { entryFormState.value = EntryForm(EntryKind.TASK) },
-                onStartTextGrocery = { entryFormState.value = EntryForm(EntryKind.GROCERY) },
-                listActionIndex = listActionIndexState.intValue,
-                onActionTask = { rowIndex, actionIndex -> executeTaskAction(rowIndex, actionIndex) },
-                onActionGrocery = { rowIndex, actionIndex -> executeGroceryAction(rowIndex, actionIndex) },
-                watch = WatchState(
-                    movies = moviesListState,
-                    shows = showsListState,
-                    focusedColumn = watchColumnState.intValue,
-                    movieIndex = movieIndexState.intValue,
-                    showIndex = showIndexState.intValue,
-                    focusedActionIndex = watchActionIndexState.intValue,
-                    whoOptions = optionsState.value.watchWho
-                ),
-                watchActions = WatchActions(
-                    onActionMovie = { rowIndex, actionIndex -> executeWatchAction(false, rowIndex, actionIndex) },
-                    onActionShow = { rowIndex, actionIndex -> executeWatchAction(true, rowIndex, actionIndex) },
-                    onDiceMovie = { rollDice(false) },
-                    onDiceShow = { rollDice(true) },
-                    onDictateMovie = { startVoice(VoiceInputMode.AddMovie) },
-                    onDictateShow = { startVoice(VoiceInputMode.AddShow) },
-                    onTypeMovie = { entryFormState.value = EntryForm(EntryKind.MOVIE) },
-                    onTypeShow = { entryFormState.value = EntryForm(EntryKind.SHOW) }
-                ),
-                diceOverlay = diceOverlayState.value,
-                diceIndex = diceIndexState.intValue,
-                onDiceWatch = {
-                    val winner = diceOverlayState.value?.winner
-                    diceOverlayState.value = null
-                    if (winner != null) openProviders(winner)
-                },
-                onDiceReroll = {
-                    val isShow = diceOverlayState.value?.isShow ?: false
-                    rollDice(isShow)
-                },
-                onDismissDice = { diceOverlayState.value = null },
-                search = searchUiState.value,
-                searchIndex = searchIndexState.intValue,
-                onSearchPick = { pickSearch(it) },
-                onSearchDismiss = { closeSearch() },
-                providers = providersUiState.value,
-                providersIndex = providersIndexState.intValue,
-                onProviderPick = { pickProvider(it) },
-                onProviderDismiss = { closeProviders() },
-                onOpenCalendarChoice = { openCalendarChoice(it) },
-                calendarChoiceDate = calendarChoiceDateState.value,
-                calendarChoiceIndex = calendarChoiceIndexState.intValue,
-                calendarChoiceActionIndex = calendarChoiceActionIndexState.intValue,
-                calendarChoiceEvents = calendarChoiceEvents(),
-                calendarChoiceTasks = calendarChoiceTasks(),
-                onCalendarAction = { index, actionIndex -> executeCalendarChoice(index, actionIndex) },
-                onDismissCalendarChoice = { calendarChoiceDateState.value = null },
-                entryForm = entryFormState.value,
-                taskWhoOptions = optionsState.value.who,
-                groceryTypeOptions = optionsState.value.groceryTypes,
-                eventTypeOptions = optionsState.value.eventTypes,
-                onSubmitEntry = { text, option, repeat, time, due -> submitEntry(text, option, repeat, time, due) },
-                onCancelEntry = { entryFormState.value = null },
-                notionSettings = notionSettingsState.value,
-                onOpenNotionSettings = { openNotionSettings() },
-                onSubmitNotionSettings = { ids, token -> saveNotionSettings(ids, token) },
-                onCancelNotionSettings = { notionSettingsState.value = null },
-                creditsOpen = creditsOpenState.value,
-                onOpenCredits = { creditsOpenState.value = true },
-                onDismissCredits = { creditsOpenState.value = false },
-                screensaverActive = screensaverVisibleState.value,
-                screensaverWallpapers = allWallpapers,
-                screensaverIndex = screensaverIndexState.intValue
-            )
+                    },
+                    centerFocus = centerFocusState.value,
+                    onCenterFocusChange = { centerFocusState.value = it },
+                    dockFocusedIndex = dockIndexState.intValue,
+                    onDockIndexChange = { dockIndexState.intValue = it },
+                    settingsFocusedIndex = settingsIndexState.intValue,
+                    appsGridFocusedIndex = appsGridIndexState.intValue,
+                    monthDayFocusedIndex = monthDayIndexState.intValue,
+                    monthOffset = monthOffsetState.intValue,
+                    onChangeMonth = { changeMonth(it, 1) },
+                    listFocusedColumn = listColumnState.intValue,
+                    taskFocusedIndex = taskIndexState.intValue,
+                    groceryFocusedIndex = groceryIndexState.intValue,
+                    isDarkMode = isDarkModeState.value,
+                    onToggleDarkMode = { setDarkMode(!isDarkModeState.value) },
+                    currentWallpaper = wallpaperState.value,
+                    wallpapers = allWallpapers,
+                    wallpapersEditMode = wallpapersEditModeState.value,
+                    onWallpaperClick = { onWallpaperClicked(it) },
+                    onToggleWallpapersEdit = { wallpapersEditModeState.value = !wallpapersEditModeState.value },
+                    onSearchWallpapers = { entryFormState.value = EntryForm(EntryKind.WALLPAPER) },
+                    onDictateWallpapers = { startVoice(VoiceInputMode.SearchWallpaper) },
+                    wallpaperSearch = wallpaperSearchState.value,
+                    wallpaperSearchIndex = wallpaperSearchIndexState.intValue,
+                    onWallpaperPick = { pickWallpaperCell(it) },
+                    onWallpaperDismiss = { closeWallpaperSearch() },
+                    onLaunchApp = { pkg -> launchAppPackage(pkg) },
+                    onToggleTask = { toggleTask(it) },
+                    onToggleGrocery = { toggleGrocery(it) },
+                    voiceInputMode = voiceInputModeState.value,
+                    voiceListening = voiceListeningState.value,
+                    onStartVoiceTask = { startVoice(VoiceInputMode.AddTask) },
+                    onStartVoiceGrocery = { startVoice(VoiceInputMode.AddGrocery) },
+                    onDismissVoice = {
+                        voiceInputModeState.value = VoiceInputMode.None
+                        voiceListeningState.value = false
+                    },
+                    onStartTextTask = { entryFormState.value = EntryForm(EntryKind.TASK) },
+                    onStartTextGrocery = { entryFormState.value = EntryForm(EntryKind.GROCERY) },
+                    listActionIndex = listActionIndexState.intValue,
+                    onActionTask = { rowIndex, actionIndex -> executeTaskAction(rowIndex, actionIndex) },
+                    onActionGrocery = { rowIndex, actionIndex -> executeGroceryAction(rowIndex, actionIndex) },
+                    watch = WatchState(
+                        movies = moviesListState,
+                        shows = showsListState,
+                        focusedColumn = watchColumnState.intValue,
+                        movieIndex = movieIndexState.intValue,
+                        showIndex = showIndexState.intValue,
+                        focusedActionIndex = watchActionIndexState.intValue,
+                        whoOptions = optionsState.value.watchWho
+                    ),
+                    watchActions = WatchActions(
+                        onActionMovie = { rowIndex, actionIndex -> executeWatchAction(false, rowIndex, actionIndex) },
+                        onActionShow = { rowIndex, actionIndex -> executeWatchAction(true, rowIndex, actionIndex) },
+                        onDiceMovie = { rollDice(false) },
+                        onDiceShow = { rollDice(true) },
+                        onDictateMovie = { startVoice(VoiceInputMode.AddMovie) },
+                        onDictateShow = { startVoice(VoiceInputMode.AddShow) },
+                        onTypeMovie = { entryFormState.value = EntryForm(EntryKind.MOVIE) },
+                        onTypeShow = { entryFormState.value = EntryForm(EntryKind.SHOW) }
+                    ),
+                    diceOverlay = diceOverlayState.value,
+                    diceIndex = diceIndexState.intValue,
+                    onDiceWatch = {
+                        val winner = diceOverlayState.value?.winner
+                        diceOverlayState.value = null
+                        if (winner != null) openProviders(winner)
+                    },
+                    onDiceReroll = {
+                        val isShow = diceOverlayState.value?.isShow ?: false
+                        rollDice(isShow)
+                    },
+                    onDismissDice = { diceOverlayState.value = null },
+                    search = searchUiState.value,
+                    searchIndex = searchIndexState.intValue,
+                    onSearchPick = { pickSearch(it) },
+                    onSearchDismiss = { closeSearch() },
+                    providers = providersUiState.value,
+                    providersIndex = providersIndexState.intValue,
+                    onProviderPick = { pickProvider(it) },
+                    onProviderDismiss = { closeProviders() },
+                    onOpenCalendarChoice = { openCalendarChoice(it) },
+                    calendarChoiceDate = calendarChoiceDateState.value,
+                    calendarChoiceIndex = calendarChoiceIndexState.intValue,
+                    calendarChoiceActionIndex = calendarChoiceActionIndexState.intValue,
+                    calendarChoiceEvents = calendarChoiceEvents(),
+                    calendarChoiceTasks = calendarChoiceTasks(),
+                    onCalendarAction = { index, actionIndex -> executeCalendarChoice(index, actionIndex) },
+                    onDismissCalendarChoice = { calendarChoiceDateState.value = null },
+                    entryForm = entryFormState.value,
+                    taskWhoOptions = optionsState.value.who,
+                    groceryTypeOptions = optionsState.value.groceryTypes,
+                    eventTypeOptions = optionsState.value.eventTypes,
+                    onSubmitEntry = { text, option, repeat, time, due -> submitEntry(text, option, repeat, time, due) },
+                    onCancelEntry = { entryFormState.value = null },
+                    notionSettings = notionSettingsState.value,
+                    onOpenNotionSettings = { openNotionSettings() },
+                    onSubmitNotionSettings = { ids, token -> saveNotionSettings(ids, token) },
+                    onCancelNotionSettings = { notionSettingsState.value = null },
+                    creditsOpen = creditsOpenState.value,
+                    onOpenCredits = { creditsOpenState.value = true },
+                    onDismissCredits = { creditsOpenState.value = false },
+                    screensaverActive = screensaverVisibleState.value,
+                    screensaverWallpapers = allWallpapers,
+                    screensaverIndex = screensaverIndexState.intValue
+                )
+            }
         }
     }
 
@@ -1178,6 +1232,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleBack() {
         when {
+            onboardingVisibleState.value -> Unit
             creditsOpenState.value -> creditsOpenState.value = false
             diceOverlayState.value != null -> diceOverlayState.value = null
             wallpaperSearchState.value != null -> closeWallpaperSearch()
@@ -1205,7 +1260,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun screensaverBlocked(): Boolean =
-        entryFormState.value != null ||
+        onboardingVisibleState.value ||
+            entryFormState.value != null ||
             notionSettingsState.value != null ||
             cityPickerOpenState.value ||
             wallpaperSearchState.value != null ||
@@ -1252,6 +1308,8 @@ class MainActivity : ComponentActivity() {
         }
 
         if (entryFormState.value != null) return super.dispatchKeyEvent(event)
+
+        if (onboardingVisibleState.value) return super.dispatchKeyEvent(event)
 
         if (notionSettingsState.value != null) return super.dispatchKeyEvent(event)
 
