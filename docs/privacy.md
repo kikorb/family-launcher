@@ -1,6 +1,6 @@
 # Family Board: Privacidad
 
-Fuente del texto de la [política publicada](https://kikorb.github.io/family-launcher/privacy.html) (`docs/privacy.html`).
+Fuente del texto de la [política publicada](https://blog.kikorb.com/family-launcher/privacy.html) (`docs/privacy.html`).
 
 ## Resumen
 
