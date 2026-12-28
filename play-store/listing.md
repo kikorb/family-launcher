@@ -83,7 +83,7 @@ Generados con Pillow (`/tmp/mkstore.py` en esta sesión); los PNG del store vive
 
 ## Privacy policy
 
-URL pública: `https://kikorb.github.io/family-launcher/privacy.html` (repo doc en `docs/privacy.md`, publicada por Pages). Texto corto:
+URL pública: `https://blog.kikorb.com/family-launcher/privacy.html` (repo doc en `docs/privacy.md`, publicada por Pages desde `docs/`; `kikorb.github.io/family-launcher/privacy.html` redirige ahí). Texto corto:
 
 > Family Board no recoge datos personalmente identificables. No hay cuentas, analítica ni publicidad. Los datos que introduces (tareas, compra, calendario, ver) se guardan en el dispositivo y, si conectas Notion, en tus propias bases de Notion. La app pide permiso de red para sincronizar con Notion, TMDB y (en la TV) el clima y el fondo de pantalla. Nada más.
 
