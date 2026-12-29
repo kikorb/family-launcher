@@ -89,6 +89,8 @@ Regenerate it after UI or startup changes (no device needed; the GMD image downl
 ./gradlew :app:generateBaselineProfile
 ```
 
+The phone app has its own `:phonebaselineprofile` module: same plugin and GMD setup, but the generator taps the bottom nav (Calendar, Watch, Tasks) after cold start and writes `phone/src/main/generated/baselineProfiles/`, which AGP compiles into the phone APK's `assets/dexopt/baseline.prof` the same way. Regenerate with `./gradlew :phone:generateBaselineProfile`.
+
 To profile on a connected Chromecast instead, set `useConnectedDevices = true` and `managedDevices.clear()` in `baselineprofile/build.gradle.kts`.
 
 ## Install and make it the home screen
