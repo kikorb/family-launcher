@@ -9,12 +9,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 object TmdbClient {
     private const val TAG = "FamilyBoardTmdb"
     private const val IMAGE_BASE = "https://image.tmdb.org/t/p/w342"
-    private const val PROVIDER_REGION = "ES"
+    private val language: String get() = Locale.getDefault().toLanguageTag().ifBlank { "es-ES" }
+    private val providerRegion: String get() = Locale.getDefault().country.ifBlank { "ES" }
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
@@ -25,7 +27,7 @@ object TmdbClient {
         try {
             val url = "https://api.themoviedb.org/3/search/${if (isShow) "tv" else "movie"}".toHttpUrl().newBuilder()
                 .addQueryParameter("api_key", BuildConfig.TMDB_API_KEY)
-                .addQueryParameter("language", "es-ES")
+                .addQueryParameter("language", language)
                 .addQueryParameter("include_adult", "false")
                 .addQueryParameter("query", query.trim())
                 .build()
@@ -64,7 +66,7 @@ object TmdbClient {
                 if (!resp.isSuccessful) return@withContext null
                 val root = JSONObject(resp.body?.string() ?: "{}")
                 val results = root.optJSONObject("results") ?: return@withContext emptyList()
-                val region = results.optJSONObject(PROVIDER_REGION) ?: return@withContext emptyList()
+                val region = results.optJSONObject(providerRegion) ?: return@withContext emptyList()
                 val flat = parseProviders(region.optJSONArray("flatrate"), "flatrate")
                 val rent = parseProviders(region.optJSONArray("rent"), "rent")
                 val buy = parseProviders(region.optJSONArray("buy"), "buy")
