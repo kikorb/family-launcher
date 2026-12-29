@@ -32,6 +32,23 @@ class EventTimeTest {
     }
 
     @Test
+    fun splitsSpokenTimeInEnglish() {
+        val (title, time) = splitSpokenEventTime("Dinner at 20:30")
+        assertEquals("Dinner", title)
+        assertEquals("20:30", time)
+    }
+
+    @Test
+    fun splitsSpokenTimeWithMeridiem() {
+        val (title, time) = splitSpokenEventTime("Dinner at 8:30 pm")
+        assertEquals("Dinner", title)
+        assertEquals("20:30", time)
+        val (amTitle, amTime) = splitSpokenEventTime("Breakfast at 8:30 a.m.")
+        assertEquals("Breakfast", amTitle)
+        assertEquals("08:30", amTime)
+    }
+
+    @Test
     fun allDayEventsSortBeforeTimedOnes() {
         val events = listOf(
             event("a", "Reunión", "2026-03-14", "16:00"),

@@ -107,11 +107,19 @@ fun eventMinutes(time: String?): Int? {
     return normalized.substringBefore(":").toInt() * 60 + normalized.substringAfter(":").toInt()
 }
 
-private val spokenTimePattern = Regex("""(?i)(?:^|\s)a\s+las\s+(\d{1,2})[:h.]\s?(\d{2})""")
+private val spokenTimePattern = Regex(
+    """(?i)(?:^|\s)(?:a\s+las|at)\s+(\d{1,2})[:h.]\s?(\d{2})\s*([ap]\.?\s?m\.?)?"""
+)
 
 fun splitSpokenEventTime(text: String): Pair<String, String?> {
     val match = spokenTimePattern.find(text) ?: return text.trim() to null
-    val time = normalizeEventTime("${match.groupValues[1]}:${match.groupValues[2]}")
+    val hour0 = match.groupValues[1].toIntOrNull() ?: return text.trim() to null
+    val minute = match.groupValues[2].toIntOrNull() ?: return text.trim() to null
+    val meridiem = match.groupValues[3].lowercase().filter { it == 'a' || it == 'm' || it == 'p' }
+    var hour = hour0
+    if (meridiem == "pm" && hour in 1..11) hour += 12
+    if (meridiem == "am" && hour == 12) hour = 0
+    val time = normalizeEventTime("$hour:$minute")
     val title = text.substring(0, match.range.first).trim()
     return (title.ifEmpty { text.trim() }) to time
 }

@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class WallpaperBatch(val results: List<WallpaperResult>, val lastPage: Int, val failed: Boolean)
@@ -25,6 +26,7 @@ object WallpaperClient {
     private const val TMDB_FULL = "https://image.tmdb.org/t/p/original"
     private const val MAX_DOWNLOAD_BYTES = 40L * 1024 * 1024
     private const val TARGET_WIDTH = 1920
+    private val language: String get() = Locale.getDefault().toLanguageTag().ifBlank { "es-ES" }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -88,7 +90,7 @@ object WallpaperClient {
         if (key.isEmpty() || query.isBlank()) return@withContext emptyList()
         val searchUrl = "https://api.themoviedb.org/3/search/multi".toHttpUrl().newBuilder()
             .addQueryParameter("api_key", key)
-            .addQueryParameter("language", "es-ES")
+            .addQueryParameter("language", language)
             .addQueryParameter("include_adult", "false")
             .addQueryParameter("query", query.trim())
             .build()
@@ -106,7 +108,7 @@ object WallpaperClient {
                     val title = t.optString(if (type == "tv") "name" else "title")
                     val imagesUrl = "https://api.themoviedb.org/3/$type/${t.optLong("id")}/images".toHttpUrl().newBuilder()
                         .addQueryParameter("api_key", key)
-                        .addQueryParameter("include_image_language", "null,es,en")
+                        .addQueryParameter("include_image_language", "null,${Locale.getDefault().language},en")
                         .build()
                     client.newCall(Request.Builder().url(imagesUrl).build()).execute().use { resp ->
                         if (!resp.isSuccessful) return@use emptyList<WallpaperResult>()
